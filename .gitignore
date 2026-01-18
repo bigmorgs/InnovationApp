@@ -1,0 +1,34 @@
+# Google Apps Script
+.clasp.json
+.claspignore
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+*.swp
+*.swo
+*~
+
+# Node modules (if using clasp)
+node_modules/
+package-lock.json
+
+# Environment variables
+.env
+.env.local
+
+# Temporary files
+*.tmp
+*.bak
+*_old.*
+index_old.html
+
+# Logs
+*.log
+npm-debug.log*

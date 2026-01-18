@@ -1,0 +1,2819 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Activity Choices & Attendance</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <!-- Material 3 (Material Web) -->
+  <script type="module">
+    import 'https://esm.run/@material/web/all.js';
+  </script>
+  <!-- Sanitize HTML from sheet -->
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+
+  <link rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Roboto+Flex:wght@400;500;700&family=Material+Symbols+Rounded&display=swap">
+
+  <style>
+    :root { --page-max: 1100px; }
+    body {
+      font-family: "Roboto Flex", system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      margin: 0; background: var(--md-sys-color-surface, #fafafa);
+      color: var(--md-sys-color-on-surface, #1a1a1a);
+    }
+    .container { max-width: var(--page-max); margin: 24px auto; padding: 0 16px 40px; }
+    .card {
+      border-radius: 16px; background: var(--md-sys-color-surface-container, #fff);
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08), 0 8px 24px rgba(0,0,0,0.06);
+      padding: 20px; margin-bottom: 16px;
+    }
+    .title { font-size: 1.25rem; font-weight: 700; margin: 0 0 8px; }
+    .subtitle { color: rgba(0,0,0,0.6); margin: 0 0 12px; font-size: 0.95rem; }
+
+    .choices-grid { display: grid; gap: 16px; grid-template-columns: 1fr; }
+    .choice-row { display: grid; gap: 12px; grid-template-columns: 180px 1fr; align-items: center; }
+    .choice-label { font-weight: 600; }
+    select {
+      width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(0,0,0,0.2);
+      background: white; font-size: 0.95rem;
+    }
+
+    .toast {
+      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      background: #323232; color: #fff; padding: 10px 14px; border-radius: 999px;
+      opacity: 0; transition: opacity .25s ease, transform .25s ease;
+      pointer-events: none; z-index: 1000;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(-4px); }
+
+    .muted { color: rgba(0,0,0,0.6); }
+    .welcome { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+
+    .banner {
+      display: flex; justify-content: space-between; align-items: center;
+      border-radius: 12px; padding: 10px 12px; margin-bottom: 8px;
+      background: #fff3cd; color: #664d03; border: 1px solid #ffecb5; gap: 10px;
+    }
+    .banner.open { background: #e8f5e9; color: #1b5e20; border-color: #c8e6c9; }
+    .banner.closed { background: #fff3cd; color: #664d03; border-color: #ffecb5; }
+
+    /* Attendance */
+    .tabs-wrap { background: var(--md-sys-color-surface-container, #fff); border-radius: 12px; }
+    .att-panel { padding: 12px 0; }
+    .att-table { width: 100%; border-collapse: collapse; }
+    .att-table th, .att-table td { padding: 6px 8px; border-bottom: 1px solid #eee; }
+    .att-table th { border-bottom: 1px solid #ddd; text-align: left; white-space: nowrap; }
+    .save-indicator { font-size: .9rem; color: rgba(0,0,0,.55); margin-left: 8px; }
+
+    /* Top menus */
+    .topbar {
+      position: sticky; top: 0; z-index: 5;
+      background: var(--md-sys-color-surface-container, #fff);
+      border-bottom: 1px solid rgba(0,0,0,0.08);
+    }
+    .topbar-inner {
+      max-width: var(--page-max);
+      margin: 0 auto; padding: 8px 16px;
+      display: flex; gap: 12px; align-items: center; justify-content: flex-start;
+    }
+    .nav-btn{
+      cursor:pointer; padding:8px 12px; border-radius:999px;
+      border:1px solid rgba(0,0,0,.12); background:#fff;
+    }
+    .nav-btn.active{ background:#e8f0fe; border-color:#8ab4f8; }
+    .hidden { display: none !important; }
+    .super-only { display: none !important; }
+
+  .att-radio-group {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+  }
+
+  .att-radio-group label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+
+  .att-header-controls {
+    display: flex;
+    gap: 12px;
+    margin-top: 8px;
+    padding: 8px;
+    background: #f5f5f5;
+    border-radius: 8px;
+  }
+
+  .loading-overlay { 
+    position: fixed; inset: 0; 
+    background: rgba(255,255,255,0.7);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 9999;
+    gap: 8px;                /* keeps spinner above text; then Yoda */
+    opacity: 1;
+    pointer-events: auto;
+    transition: opacity .2s ease;
+  }
+  .loading-overlay.hidden { opacity: 0; pointer-events: none; display: none; }
+  .loading-overlay img { pointer-events: none; } /* never intercept clicks */
+  #loading-img { max-width: 140px; height: auto; opacity: .9; }
+
+
+  .spinner {
+    border: 6px solid #f3f3f3;
+    border-top: 6px solid #4285f4;
+    border-radius: 50%;
+    width: 50px; height: 50px;
+    animation: spin 1s linear infinite;
+    margin-bottom: 10px;
+  }
+  @keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+  .loading-text {
+    font-size: 1rem;
+    color: #333;
+  }
+  </style>
+</head>
+<body>
+
+<!-- Loading overlay -->
+<div id="loading-overlay" class="loading-overlay" style="text-align:center; padding:20px;">
+  <div class="spinner" style="margin:0 auto 10px;"></div>
+  <div id="loading-text" style="font-size:1.2em; font-weight:bold;">Loading...</div>
+
+  <!-- The rotating quote goes here -->
+  <div id="loading-quote" style="margin-top:8px; font-style:italic; color:#888;">
+    Patience you must have, my young Padawan.
+  </div>
+
+  <div style="margin-top:12px;">
+    <img id="loading-img"
+         src="https://upload.wikimedia.org/wikipedia/en/9/9b/Yoda_Empire_Strikes_Back.png"
+         alt="Yoda" style="max-width:120px; opacity:0.85;">
+  </div>
+</div>
+
+
+<!-- Admin/Super top menu (buttons, no submenus) -->
+  <div id="topbar-admin" class="topbar hidden">
+    <div class="topbar-inner">
+      <button class="nav-btn" id="btn-att">Attendance</button>
+      <button class="nav-btn" id="btn-absences">Absences</button>
+      <button class="nav-btn" id="btn-choices">Student Choices</button>
+      <button class="nav-btn super-only" id="btn-move">Move Students</button>
+      <button class="nav-btn super-only" id="btn-activities">Activities</button>
+      <button class="nav-btn super-only" id="btn-admin">Admin</button>
+      <button class="nav-btn super-only" id="btn-staff">Staff</button>
+      <button class="nav-btn super-only" id="btn-dates">Dates</button>
+      <button class="nav-btn super-only" id="btn-classes">Classes</button>
+    </div>
+  </div>
+
+  <!-- Student top menu -->
+  <div id="topbar-student" class="topbar hidden">
+    <div class="topbar-inner">
+      <button class="nav-btn" id="stu-enter">Enter Projects</button>
+      <button class="nav-btn" id="stu-choices">Show Choices</button>
+    </div>
+  </div>
+
+  <div class="container">
+
+    <!-- STUDENT-ONLY header / Instructions -->
+    <section class="card" id="instructions-card" hidden>
+      <div class="title">Activity Selection</div>
+      <div id="instructions" class="instructions muted">Loading...</div>
+    </section>
+
+    <!-- Student-only: info + status + choices -->
+    <section class="card" id="student-card" hidden>
+      <div class="welcome">
+        <div class="title" id="student-name"></div>
+        <div class="subtitle" id="student-email"></div>
+        <div class="subtitle" id="student-grade"></div>
+      </div>
+      <div id="edit-banner" class="banner">
+        <span id="edit-status-text">Status</span>
+        <md-text-button id="refresh">
+          <span class="material-symbols-rounded" slot="icon">sync</span>
+          Refresh selections status
+        </md-text-button>
+      </div>
+    </section>
+
+    <section class="card" id="choices-card" hidden>
+      <div class="title">Your choices</div>
+      <div class="choices-grid">
+        <div class="choice-row"><div class="choice-label">First Choice</div><select id="choice-1"></select></div>
+        <div class="choice-row"><div class="choice-label">Second Choice</div><select id="choice-2"></select></div>
+        <div class="choice-row"><div class="choice-label">Third Choice</div><select id="choice-3"></select></div>
+        <div class="choice-row"><div class="choice-label">Fourth Choice</div><select id="choice-4"></select></div>
+      </div>
+      <div class="row-actions">
+        <md-filled-button id="clear-all"><span class="material-symbols-rounded" slot="icon">backspace</span>Clear all choices</md-filled-button>
+      </div>
+    </section>
+
+    <!-- Admin/Super: Attendance tabs -->
+    <section class="card" id="attendance-shell" hidden>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <div>
+          <div class="title">Attendance <span id="save-indicator" class="save-indicator"></span></div>
+          <div class="subtitle" id="att-date-display">Today</div>
+        </div>
+      </div>
+      <div class="tabs-wrap">
+        <md-tabs id="teacher-tabs"></md-tabs>
+        <div id="teacher-panels"></div>
+      </div>
+    </section>
+
+    <!-- Admin/Super: Absences -->
+    <section class="card" id="absences-card" hidden>
+      <div class="title">Absences</div>
+      <div class="subtitle">Students not marked present for the selected date.</div>
+      <div style="display:flex; align-items:center; gap:12px; margin-bottom:12px;">
+        <label style="display:flex; align-items:center; gap:8px;">
+          Date:
+          <input type="date" id="abs-date-picker" 
+                style="padding:8px 12px; border-radius:8px; border:1px solid rgba(0,0,0,.2);">
+        </label>
+        <md-text-button id="abs-refresh">
+          <span class="material-symbols-rounded" slot="icon">refresh</span>
+          Refresh
+        </md-text-button>
+      </div>
+      <div style="overflow:auto;">
+        <table id="abs-table" class="att-table"></table>
+      </div>
+    </section>
+
+    <!-- Super: Move Students -->
+    <section class="card" id="move-card" hidden>
+      <div class="title">Move Students</div>
+      <div class="subtitle">Search a student and change their project. Changes are logged by date.</div>
+
+      <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+        <input id="move-search" type="search" placeholder="Search name, teacher, project..."
+              style="flex:1; padding:10px 12px; border-radius:12px; border:1px solid rgba(0,0,0,.15);" />
+        <md-text-button id="move-clear">Clear</md-text-button>
+      </div>
+
+      <div style="overflow:auto;">
+        <table id="move-table" class="att-table"></table>
+      </div>
+    </section>
+
+    <!-- Super: Staff -->
+<section class="card" id="staff-card" hidden>
+  <div style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+    <div>
+      <div class="title">Staff</div>
+      <div class="subtitle">Manage staff accounts (Super only).</div>
+    </div>
+    <md-filled-button id="staff-add">
+      <span class="material-symbols-rounded" slot="icon">person_add</span>
+      Add Staff
+    </md-filled-button>
+  </div>
+
+  <div style="overflow:auto; margin-top:8px;">
+    <table id="staff-table" class="att-table"></table>
+  </div>
+</section>
+
+<!-- Staff: Read-only student list -->
+<section class="card" id="staff-view-card" hidden>
+  <div class="title">Student List</div>
+  <div class="subtitle">View assigned students for current quarter.</div>
+  <div style="display:flex; align-items:center; gap:8px; margin-bottom:12px;">
+    <input id="staff-search" type="search" placeholder="Search name, project, teacher..."
+           style="flex:1; padding:10px 12px; border-radius:12px; border:1px solid rgba(0,0,0,.15);" />
+    <md-text-button id="staff-clear">Clear</md-text-button>
+  </div>
+  <div style="overflow:auto;">
+    <table id="staff-table" class="att-table"></table>
+  </div>
+</section>
+
+    <!-- Show Choices (Projects publisher) -->
+    <section class="card" id="publish-card" hidden>
+      <div class="title" id="publish-title">Projects</div>
+      <div style="overflow:auto;">
+        <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+          <input id="publish-search" type="search" placeholder="Search name, teacher, project..."
+                style="flex:1; padding:10px 12px; border-radius:12px; border:1px solid rgba(0,0,0,.15);" />
+          <md-text-button id="publish-clear">Clear</md-text-button>
+        </div>
+        <table id="publish-table" class="att-table"></table>
+      </div>
+    </section>
+
+    <!-- Admin Settings (NEW) -->
+    <section class="card" id="admin-settings-card" hidden>
+      <div class="title">Admin Settings</div>
+      <div class="subtitle">Control selections, quarter, and period; run the sorter.</div>
+      <div style="display:grid; gap:12px; max-width:480px;">
+        <label>
+          <input type="checkbox" id="admin-accepting">
+          Accepting choices
+        </label>
+        <label>
+          Current Quarter:
+          <input type="number" id="admin-quarter" min="1" max="4" step="1" style="width:120px;">
+        </label>
+        <div style="margin-top:8px;">
+          <md-filled-button id="admin-run-assignments">
+            Sort Students Into Projects
+          </md-filled-button>
+          <div class="muted" style="margin-top:4px;">Runs the fair assignment algorithm.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Dates Management (Super only) -->
+    <section class="card" id="dates-card" hidden>
+      <div class="title">Attendance Dates</div>
+      <div class="subtitle">Manage dates for attendance tracking. Defines which dates attendance can be taken.</div>
+      
+      <div style="display:flex; gap:12px; margin-bottom:16px; flex-wrap:wrap;">
+        <md-filled-button id="dates-add">
+          <svg slot="icon" viewBox="0 0 24 24" style="width:18px;height:18px;fill:currentColor">
+            <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
+          </svg>
+          Add Date
+        </md-filled-button>
+        <md-outlined-button id="dates-delete-all">
+          <svg slot="icon" viewBox="0 0 24 24" style="width:18px;height:18px;fill:currentColor">
+            <path d="M15 16h4v2h-4zm0-8h7v2h-7zm0 4h6v2h-6zM3 18c0 1.1.9 2 2 2h6c1.1 0 2-.9 2-2V8H3v10zM14 5h-3l-1-1H6L5 5H2v2h12z"/>
+          </svg>
+          Delete All
+        </md-outlined-button>
+        <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
+          <md-outlined-button id="dates-upload-btn">
+            <svg slot="icon" viewBox="0 0 24 24" style="width:18px;height:18px;fill:currentColor">
+              <path d="M9 16h6v-6h4l-7-7-7 7h4v6zm-4 2h14v2H5v-2z"/>
+            </svg>
+            Upload CSV
+          </md-outlined-button>
+          <input type="file" id="dates-csv-input" accept=".csv" style="display:none;">
+        </label>
+      </div>
+      
+      <div class="muted" style="margin-bottom:12px; font-size:0.9rem;">
+        <strong>CSV Format (flexible):</strong><br>
+        <code>date,quarter,grade_a,grade_b,grade_c,period,day</code><br>
+        OR<br>
+        <code>quarter,date,grade_a,grade_b,grade_c,period,day</code><br>
+        <br>
+        <strong>Date formats accepted:</strong><br>
+        • YYYY-MM-DD (2026-01-15)<br>
+        • DD/MM/YYYY (25/08/2025) - European/Australian format<br>
+        • M/D/YYYY (1/15/2026) - US format<br>
+        • Google Sheets dates (copy/paste from Sheets)<br>
+        <br>
+        <strong>Example:</strong> Q2,25/08/2025,6,7,10,2,5<br>
+        <strong>Or:</strong> 25/08/2025,Q2,6,7,10,2,5<br>
+        <em>Note: Day column is optional (can be blank)</em>
+      </div>
+      
+      <div style="overflow:auto;">
+        <table id="dates-table" class="att-table">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>Quarter</th>
+              <th>Grades</th>
+              <th>Period</th>
+              <th>Day</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Classes Management (Super only) -->
+    <section class="card" id="classes-card" hidden>
+      <div class="title">ManageBac Classes</div>
+      <div class="subtitle">Select which ManageBac classes to use for Innovation attendance sync.</div>
+      
+      <div style="display:flex; gap:12px; margin-bottom:16px; flex-wrap:wrap;">
+        <md-filled-button id="classes-fetch">
+          <svg slot="icon" viewBox="0 0 24 24" style="width:18px;height:18px;fill:currentColor">
+            <path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/>
+          </svg>
+          Fetch Classes from ManageBac
+        </md-filled-button>
+        <md-outlined-button id="classes-save">
+          <svg slot="icon" viewBox="0 0 24 24" style="width:18px;height:18px;fill:currentColor">
+            <path d="M17 3H5c-1.11 0-2 .9-2 2v14c0 1.1.89 2 2 2h14c1.1 0 2-.9 2-2V7l-4-4zm-5 16c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3zm3-10H5V5h10v4z"/>
+          </svg>
+          Save Selected Classes
+        </md-outlined-button>
+        <md-outlined-button id="classes-clear">
+          <svg slot="icon" viewBox="0 0 24 24" style="width:18px;height:18px;fill:currentColor">
+            <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+          </svg>
+          Clear Selection
+        </md-outlined-button>
+      </div>
+      
+      <div class="muted" style="margin-bottom:12px; font-size:0.9rem;">
+        <strong>Instructions:</strong><br>
+        1. Click "Fetch Classes" to load all classes from ManageBac<br>
+        2. Use search to find Innovation classes<br>
+        3. Check boxes next to relevant classes<br>
+        4. Assign grades and quarters for each selected class<br>
+        5. Click "Save Selected Classes"
+      </div>
+      
+      <div id="classes-selected-section" style="margin-bottom:16px; display:none;">
+        <div style="font-weight:500; margin-bottom:8px;">Selected Classes:</div>
+        <div id="classes-selected-list" style="display:grid; gap:8px;"></div>
+      </div>
+      
+      <div style="display:flex; gap:12px; margin-bottom:12px; align-items:center;">
+        <md-outlined-text-field 
+          id="classes-search" 
+          label="Search classes" 
+          type="search"
+          style="flex:1; max-width:400px;">
+          <svg slot="leading-icon" viewBox="0 0 24 24" style="width:20px;height:20px;fill:currentColor">
+            <path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
+          </svg>
+        </md-outlined-text-field>
+        <md-outlined-button id="classes-clear-search">
+          <svg slot="icon" viewBox="0 0 24 24" style="width:18px;height:18px;fill:currentColor">
+            <path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/>
+          </svg>
+          Clear
+        </md-outlined-button>
+      </div>
+      
+      <div style="overflow:auto;">
+        <table id="classes-table" class="att-table">
+          <thead>
+            <tr>
+              <th style="width:40px;">Select</th>
+              <th>ID</th>
+              <th>Name</th>
+              <th>Grade</th>
+              <th>Program</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td colspan="5" class="muted" style="text-align:center; padding:16px;">
+                Click "Fetch Classes from ManageBac" to load classes
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Activities Management (Super only) -->
+    <section class="card" id="activities-card" hidden>
+      <div class="title">Activities (Projects)</div>
+      <div class="subtitle">Manage innovation activities and project offerings.</div>
+      
+      <div style="display:flex; gap:12px; margin-bottom:16px; align-items:center; flex-wrap:wrap;">
+        <md-outlined-text-field 
+          id="activities-search" 
+          label="Search activities" 
+          type="search"
+          style="flex:1; max-width:400px;">
+          <svg slot="leading-icon" viewBox="0 0 24 24" style="width:20px;height:20px;fill:currentColor">
+            <path d="M15.5 14h-.79l-.28-.27C15.41 12.59 16 11.11 16 9.5 16 5.91 13.09 3 9.5 3S3 5.91 3 9.5 5.91 16 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/>
+          </svg>
+        </md-outlined-text-field>
+        
+        <label style="display:flex; align-items:center; gap:6px;">
+          <input type="checkbox" id="show-current-quarter-only" checked>
+          <span>Current Quarter Only</span>
+        </label>
+        
+        <label style="display:flex; align-items:center; gap:6px;">
+          <input type="checkbox" id="show-archived-activities">
+          <span>Show Archived</span>
+        </label>
+        
+        <md-filled-button id="add-activity-btn">
+          <svg slot="icon" viewBox="0 0 24 24" style="width:18px;height:18px;fill:currentColor">
+            <path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/>
+          </svg>
+          Add Activity
+        </md-filled-button>
+      </div>
+      
+      <div id="activities-stats" style="margin-bottom:12px; font-size:0.9rem; color:#666;">
+        <!-- Stats populated by JavaScript -->
+      </div>
+      
+      <div style="overflow:auto;">
+        <table id="activities-table" class="att-table">
+          <thead>
+            <tr>
+              <th>Project Name</th>
+              <th>Teacher</th>
+              <th>Location</th>
+              <th>Code</th>
+              <th style="text-align:right;">Max</th>
+              <th style="text-align:right;">Assigned</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td colspan="8" class="muted" style="text-align:center; padding:16px;">
+                Loading activities...
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite">Saved</div>
+
+  <md-dialog id="activity-dialog">
+    <div slot="headline" id="activity-dialog-title">Add Activity</div>
+    <form id="activity-form" slot="content" style="display:grid; gap:12px; min-width:400px;">
+      <md-outlined-text-field id="activity-project" label="Project Name *" required></md-outlined-text-field>
+      <md-outlined-text-field id="activity-teacher" label="Teacher *" required></md-outlined-text-field>
+      <md-outlined-text-field id="activity-location" label="Location *" required></md-outlined-text-field>
+      <md-outlined-text-field id="activity-code" label="Code (auto-generated if blank)"></md-outlined-text-field>
+      <md-outlined-text-field id="activity-max" label="Max Students *" type="number" min="1" value="20" required></md-outlined-text-field>
+      
+      <div style="display:grid; gap:6px;">
+        <span style="font-size:.9rem; color:rgba(0,0,0,.75)">Quarters Offered (optional)</span>
+        <div style="display:flex; gap:16px;">
+          <label style="display:flex; align-items:center; gap:4px;">
+            <input type="checkbox" value="Q1" class="activity-quarter"> Q1
+          </label>
+          <label style="display:flex; align-items:center; gap:4px;">
+            <input type="checkbox" value="Q2" class="activity-quarter"> Q2
+          </label>
+          <label style="display:flex; align-items:center; gap:4px;">
+            <input type="checkbox" value="Q3" class="activity-quarter"> Q3
+          </label>
+          <label style="display:flex; align-items:center; gap:4px;">
+            <input type="checkbox" value="Q4" class="activity-quarter"> Q4
+          </label>
+        </div>
+      </div>
+    </form>
+    <div slot="actions">
+      <md-text-button id="activity-cancel-btn">Cancel</md-text-button>
+      <md-filled-button id="activity-save-btn">Save</md-filled-button>
+    </div>
+  </md-dialog>
+
+  <md-dialog id="staff-dialog">
+  <div slot="headline" id="staff-dialog-title">Add Staff</div>
+  <form id="staff-form" slot="content" style="display:grid; gap:12px; min-width:280px;">
+    <md-outlined-text-field id="f-name" label="Name" required></md-outlined-text-field>
+    <md-outlined-text-field id="f-email" label="Email" type="email" required></md-outlined-text-field>
+    <md-outlined-text-field id="f-school" label="School Name"></md-outlined-text-field>
+
+    <label style="display:grid; gap:6px;">
+      <span style="font-size:.9rem; color:rgba(0,0,0,.75)">Role</span>
+      <select id="f-role" style="padding:10px 12px; border-radius:12px; border:1px solid rgba(0,0,0,.2);">
+        <option value="Admin" selected>Admin</option>
+        <option value="Super">Super</option>
+      </select>
+    </label>
+  </form>
+
+  <div slot="actions">
+    <md-text-button id="staff-cancel">Cancel</md-text-button>
+    <md-filled-button id="staff-save">Save</md-filled-button>
+  </div>
+</md-dialog>
+
+<md-dialog id="date-dialog">
+  <div slot="headline" id="date-dialog-title">Add Date</div>
+  <form id="date-form" slot="content" style="display:grid; gap:12px; min-width:320px;">
+    <md-outlined-text-field id="fd-date" label="Date (YYYY-MM-DD)" required 
+                            placeholder="2026-01-15"></md-outlined-text-field>
+    
+    <label style="display:grid; gap:6px;">
+      <span style="font-size:.9rem; color:rgba(0,0,0,.75)">Quarter</span>
+      <select id="fd-quarter" style="padding:10px 12px; border-radius:12px; border:1px solid rgba(0,0,0,.2);">
+        <option value="Q1">Q1</option>
+        <option value="Q2">Q2</option>
+        <option value="Q3">Q3</option>
+        <option value="Q4">Q4</option>
+      </select>
+    </label>
+    
+    <md-outlined-text-field id="fd-grades" label="Grades (comma separated)" required 
+                            placeholder="6, 7, 10" 
+                            supporting-text="Example: 6, 7, 10"></md-outlined-text-field>
+    
+    <md-outlined-text-field id="fd-period" label="Period" type="number" required 
+                            value="1" min="1"></md-outlined-text-field>
+    
+    <md-outlined-text-field id="fd-day" label="Day (optional)" type="number" 
+                            min="1" supporting-text="Leave blank if not needed"></md-outlined-text-field>
+  </form>
+
+  <div slot="actions">
+    <md-text-button id="date-cancel">Cancel</md-text-button>
+    <md-filled-button id="date-save">Save</md-filled-button>
+  </div>
+</md-dialog>
+
+
+  <script>
+    /* ---------- Shared helpers ---------- */
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg || 'Saved';
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 1000);
+    }
+    const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    function optionHtml(value, text, selected = false) { return `<option value="${esc(value)}"${selected ? ' selected' : ''}>${esc(text)}</option>`; }
+
+    function hideStudentSectionsForStaff() {
+      const instr = document.getElementById('instructions-card');
+      if (instr) instr.hidden = true;
+      const stu = document.getElementById('student-card');
+      if (stu) stu.hidden = true;
+      const choices = document.getElementById('choices-card');
+      if (choices) choices.hidden = true;
+      document.getElementById('topbar-admin').classList.remove('hidden');
+    }
+
+
+    function showOnlySections(idsToShow) {
+      const all = [
+        'instructions-card','student-card','choices-card',
+        'attendance-shell','absences-card','move-card',
+        'publish-card','admin-settings-card','dates-card','classes-card',
+        'activities-card','staff-card'
+      ];
+      all.forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.hidden = !idsToShow.includes(id);
+      });
+    }
+
+    /* ---------- Student page ---------- */
+    let ACTIVITIES = []; let SELECTIONS = ['', '', '', '']; let EDITING_OPEN = true; let STUDENT = null;
+
+    function buildSelect(selectEl, index) {
+      const current = SELECTIONS[index];
+      const used = new Set(SELECTIONS.filter((v, i) => v && i !== index));
+      let html = optionHtml('', '— Select —', !current);
+      ACTIVITIES.forEach(a => {
+        const disallow = used.has(a.key);
+        if (!disallow || a.key === current) html += optionHtml(a.key, a.label, a.key === current);
+      });
+      selectEl.innerHTML = html; selectEl.disabled = !EDITING_OPEN;
+    }
+    function rebuildAllSelects() { for (let i=0;i<4;i++) buildSelect(document.getElementById(`choice-${i+1}`), i); const ca=document.getElementById('clear-all'); if (ca) ca.disabled = !EDITING_OPEN; }
+    function setEditingState(open) {
+      EDITING_OPEN = !!open;
+      const banner = document.getElementById('edit-banner'); const statusTextEl = document.getElementById('edit-status-text');
+      if (banner && statusTextEl) {
+        if (EDITING_OPEN) { statusTextEl.textContent = 'Selections are OPEN.'; banner.className = 'banner open'; }
+        else { statusTextEl.textContent = 'Selections are CLOSED. You can view your choices but cannot change them.'; banner.className = 'banner closed'; }
+      }
+      rebuildAllSelects();
+    }
+    function revertSelectTo(i, value) { SELECTIONS[i] = value || ''; const sel = document.getElementById(`choice-${i+1}`); if (sel) buildSelect(sel, i); }
+    function handleChoiceChange(i) {
+      const el = document.getElementById(`choice-${i+1}`); if (!el) return;
+      const newVal = el.value || ''; const prevVal = SELECTIONS[i];
+      google.script.run.withSuccessHandler(isOpen => {
+        if (!isOpen) { setEditingState(false); revertSelectTo(i, prevVal); showToast('Selections are closed'); return; }
+        SELECTIONS[i] = newVal; rebuildAllSelects();
+        google.script.run.withSuccessHandler(()=>showToast('Saved')).withFailureHandler(err => {
+          const msg = (err && err.message) ? err.message : String(err);
+          if (msg.toLowerCase().includes('selections are currently closed')) { setEditingState(false); revertSelectTo(i, prevVal); showToast('Selections are closed'); }
+          else { revertSelectTo(i, prevVal); alert(msg); }
+        }).saveChoice(i+1, newVal);
+      }).withFailureHandler(()=>{ revertSelectTo(i, prevVal); showToast('Could not check status'); }).getEditingOpen();
+    }
+    function wireStudentHandlers() {
+      for (let i=0;i<4;i++) { const el=document.getElementById(`choice-${i+1}`); if (el) el.addEventListener('change', () => handleChoiceChange(i)); }
+      const clearAll = document.getElementById('clear-all');
+      if (clearAll) {
+        clearAll.addEventListener('click', () => {
+          if (!EDITING_OPEN) return; SELECTIONS = ['', '', '', '']; rebuildAllSelects();
+          [1,2,3,4].forEach(i => google.script.run.withSuccessHandler(()=>{}).withFailureHandler(()=>{}).saveChoice(i, ''));
+          showToast('All choices cleared');
+        });
+      }
+      const refresh = document.getElementById('refresh');
+      if (refresh) {
+        refresh.addEventListener('click', () => {
+          const btn = document.getElementById('refresh'); if (btn) btn.disabled = true;
+          google.script.run.withSuccessHandler(b => {
+            const instEl = document.getElementById('instructions');
+            if (instEl) instEl.innerHTML = DOMPurify.sanitize(b.instructions || '', { ALLOWED_TAGS: ['p','br','strong','em','u','span','div','ul','ol','li','h1','h2','h3','h4','h5','h6','a'], ALLOWED_ATTR: ['href','target','rel']});
+            setEditingState(!!b.editingOpen);
+            if (Array.isArray(b.activities)) ACTIVITIES = b.activities;
+            if (b.choices) { SELECTIONS = b.choices.slice(0,4); while (SELECTIONS.length<4) SELECTIONS.push(''); }
+            rebuildAllSelects(); showToast('Status refreshed'); if (btn) btn.disabled = false;
+          }).withFailureHandler(err => { alert(err && err.message ? err.message : String(err)); if (btn) btn.disabled = false; }).getBootstrap();
+        });
+      }
+    }
+
+function renderStudentUI(b) {
+  // Show student topbar
+  const topbar = document.getElementById('topbar-student');
+  if (topbar) topbar.classList.remove('hidden');
+
+  // Unhide student sections (we keep them hidden by default in HTML)
+  const instr = document.getElementById('instructions-card');
+  const stu   = document.getElementById('student-card');
+  const ch    = document.getElementById('choices-card');
+  if (instr) instr.hidden = false;
+  if (stu)   stu.hidden   = false;
+  if (ch)    ch.hidden    = false;
+
+  // Populate student info & selects
+  const instEl = document.getElementById('instructions');
+  if (instEl) {
+    instEl.innerHTML = DOMPurify.sanitize(b.instructions || '', {
+      ALLOWED_TAGS: ['p','br','strong','em','u','span','div','ul','ol','li','h1','h2','h3','h4','h5','h6','a'],
+      ALLOWED_ATTR: ['href','target','rel']
+    });
+  }
+
+  STUDENT = b.student || {};
+  document.getElementById('student-name').textContent  = `${STUDENT.firstName||''} ${STUDENT.lastName||''}`.trim();
+  document.getElementById('student-email').textContent = STUDENT.email ? `• ${STUDENT.email}` : '';
+  document.getElementById('student-grade').textContent = STUDENT.grade ? `• ${STUDENT.grade}` : '';
+
+  ACTIVITIES = b.activities || [];
+  SELECTIONS = (b.choices || []).slice(0, 4); while (SELECTIONS.length < 4) SELECTIONS.push('');
+  setEditingState(!!b.editingOpen);
+  rebuildAllSelects();
+  wireStudentHandlers();
+
+  // --- Student menu logic ---
+  const btnEnter   = document.getElementById('stu-enter');
+  const btnChoices = document.getElementById('stu-choices');
+
+  function activate(btn) {
+    [btnEnter, btnChoices].forEach(b => b && b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+  }
+
+  function showEnter() {
+    activate(btnEnter);
+    showOnlySections(['instructions-card','student-card','choices-card']);
+  }
+
+  function showMyChoices() {
+    activate(btnChoices);
+    showOnlySections(['publish-card']);
+    loadAssignmentsTable('student');
+  }
+
+  // Wire click handlers (defensive)
+  if (btnEnter)   btnEnter.onclick   = () => { console.log('stu-enter clicked'); showEnter(); };
+  if (btnChoices) btnChoices.onclick = () => { console.log('stu-choices clicked'); showMyChoices(); };
+
+  // Default view based on Admin!B1 (editingOpen)
+  console.log('editingOpen from bootstrap =>', !!b.editingOpen);
+  if (b.editingOpen) {
+    showEnter();
+  } else {
+    showMyChoices();
+  }
+
+  // Now that the first student view is up, remove the overlay
+  hideLoading();
+}
+
+/* ---------- Staff (Super only) ---------- */
+let STAFF_CACHE = [];           // [{name,email,schoolName,role}]
+let STAFF_EDIT_KEY = null;      // originalEmail when editing (null for add)
+let STAFF_CTX = { headers: [], rows: [], role: 'Super', callerEmail: '' };
+
+
+function loadStaffList() {
+  const table = document.getElementById('staff-table');
+  if (table) table.innerHTML = '<tbody><tr><td class="muted" style="padding:8px;">Loading…</td></tr></tbody>';
+  showLoading('Loading staff...');
+  google.script.run
+    .withSuccessHandler(data => {
+      STAFF_CTX = data || { headers: [], rows: [], role: 'Super', callerEmail: '' };
+      renderStaffTable(STAFF_CTX);
+      hideLoading();
+    })
+    .withFailureHandler(err => { 
+      console.error('Error loading staff:', err);
+      alert(err && err.message ? err.message : String(err)); 
+      hideLoading(); 
+    })
+    .getStaffListForEditor();
+}
+
+
+
+function renderStaffTable({ headers, rows, role, callerEmail }) {
+  const table = document.getElementById('staff-table');
+  if (!table) return;
+  
+  // Defensive check - ensure rows is an array
+  if (!Array.isArray(rows)) {
+    console.error('renderStaffTable: rows is not an array', rows);
+    table.innerHTML = '<tbody><tr><td class="muted" style="padding:8px;">Error loading staff list.</td></tr></tbody>';
+    return;
+  }
+
+  const lc = s => (s||'').toString().trim().toLowerCase();
+  const nameIdx   = headers.findIndex(h => h.toLowerCase()==='name');
+  const emailIdx  = headers.findIndex(h => h.toLowerCase()==='email');
+  const schoolIdx = headers.findIndex(h => h.toLowerCase()==='school name');
+  const roleIdx   = headers.findIndex(h => h.toLowerCase()==='role');
+
+  // THEAD (text headers + Actions)
+  const visibleHeaders = [...headers, 'Actions'];
+  let thead = '<thead><tr>' + visibleHeaders.map(h => `<th>${esc(h)}</th>`).join('') + '</tr></thead>';
+
+  // TBODY (text cells + icon buttons)
+  let tbody = '<tbody>';
+  rows.forEach(r => {
+    const name   = r[nameIdx]   || '';
+    const email  = r[emailIdx]  || '';
+    const school = r[schoolIdx] || '';
+    const rrole  = r[roleIdx]   || '';
+    const isSelf = lc(email) === lc(callerEmail);
+
+    tbody += `
+      <tr data-email="${esc(email)}">
+        <td>${esc(name)}</td>
+        <td>${esc(email)}</td>
+        <td>${esc(school)}</td>
+        <td>${esc(rrole)}</td>
+        <td style="white-space:nowrap;">
+          <md-icon-button class="staff-edit" data-email="${esc(email)}" title="Edit">
+            <span class="material-symbols-rounded">edit</span>
+          </md-icon-button>
+          <md-icon-button class="staff-delete" data-email="${esc(email)}" title="${isSelf ? 'You cannot delete your own row' : 'Delete'}" ${isSelf ? 'disabled' : ''}>
+            <span class="material-symbols-rounded">delete</span>
+          </md-icon-button>
+        </td>
+      </tr>`;
+  });
+  tbody += '</tbody>';
+
+  table.innerHTML = thead + tbody;
+
+  // Wire EDIT buttons
+  table.querySelectorAll('.staff-edit').forEach(btn => {
+    btn.onclick = () => {
+      const email = btn.getAttribute('data-email') || '';
+      const row = (rows || []).find(r => (r[emailIdx] || '').toString().trim().toLowerCase() === lc(email));
+      if (!row) return;
+      const rec = {
+        name:   row[nameIdx]   || '',
+        email:  row[emailIdx]  || '',
+        schoolName: row[schoolIdx] || '',
+        role:   row[roleIdx]   || ''
+      };
+      const isSelf = lc(rec.email) === lc(callerEmail);
+      openStaffDialog('edit', rec, isSelf);
+    };
+  });
+
+  // Wire DELETE buttons
+  table.querySelectorAll('.staff-delete').forEach(btn => {
+    btn.onclick = () => {
+      const email = btn.getAttribute('data-email') || '';
+      if (!email) return;
+      if (!confirm(`Delete ${email}?`)) return;
+      showLoading('Deleting...');
+      google.script.run
+        .withSuccessHandler(() => { showToast('Deleted'); loadStaffList(); })
+        .withFailureHandler(err => { alert(err && err.message ? err.message : String(err)); hideLoading(); })
+        .saveStaffChanges({ upserts: [], deletes: [email] });
+    };
+  });
+}
+
+
+function openStaffDialog(mode /* 'add' | 'edit' */, rec /* or null */, isSelf = false) {
+  const dlg    = document.getElementById('staff-dialog');
+  const title  = document.getElementById('staff-dialog-title');
+  const fName  = document.getElementById('f-name');
+  const fEmail = document.getElementById('f-email');
+  const fSchool= document.getElementById('f-school');
+  const fRole  = document.getElementById('f-role');
+
+  if (mode === 'edit' && rec) {
+    title.textContent = 'Edit Staff';
+    fName.value   = rec.name || '';
+    fEmail.value  = rec.email || '';
+    fSchool.value = rec.schoolName || '';
+    fRole.value   = (rec.role === 'Super') ? 'Super' : 'Admin';
+    STAFF_EDIT_KEY = rec.email || null;
+
+    if (isSelf) {
+      // Only name editable for self
+      fEmail.disabled  = true;  fEmail.title  = 'You cannot change your own email';
+      fSchool.disabled = true;  fSchool.title = 'You cannot change your own school';
+      fRole.disabled   = true;  fRole.title   = 'You cannot change your own role';
+      fName.disabled   = false;
+    } else {
+      // Others fully editable
+      fEmail.disabled = false;
+      fSchool.disabled = false;
+      fRole.disabled = false;
+      fName.disabled = false;
+    }
+  } else {
+    // ADD
+    title.textContent = 'Add Staff';
+    fName.value = '';
+    fEmail.value = '';
+    fSchool.value = '';
+    fRole.value = 'Admin';
+    STAFF_EDIT_KEY = '';
+    // In Add mode, everything is enabled
+    fName.disabled = fEmail.disabled = fSchool.disabled = fRole.disabled = false;
+  }
+
+  dlg.show();
+}
+
+
+function wireStaffUI() {
+  const addBtn = document.getElementById('staff-add');
+  const dlg = document.getElementById('staff-dialog');
+  const cancel = document.getElementById('staff-cancel');
+  const save = document.getElementById('staff-save');
+
+  if (addBtn && !addBtn._wired) {
+    addBtn._wired = true;
+    addBtn.onclick = () => openStaffDialog('add', null);
+  }
+  if (cancel && !cancel._wired) {
+    cancel._wired = true;
+    cancel.onclick = () => dlg.close();
+  }
+  if (save && !save._wired) {
+  save._wired = true;
+  save.onclick = () => {
+    const fName  = document.getElementById('f-name');
+    const fEmail = document.getElementById('f-email');
+    const fSchool= document.getElementById('f-school');
+    const fRole  = document.getElementById('f-role');
+
+    const payload = {
+      name: (fName.value || '').trim(),
+      email: (fEmail.value || '').trim().toLowerCase(),
+      schoolName: (fSchool.value || '').trim(),
+      role: (fRole.value === 'Super') ? 'Super' : 'Admin',
+      originalEmail: STAFF_EDIT_KEY || ''   // present for edits
+    };
+    if (!payload.name || !payload.email) {
+      alert('Please provide Name and Email.');
+      return;
+    }
+    showLoading('Saving...');
+    google.script.run
+      .withSuccessHandler(() => {
+        document.getElementById('staff-dialog').close();
+        showToast('Saved');
+        loadStaffList();
+      })
+      .withFailureHandler(err => { alert(err && err.message ? err.message : String(err)); hideLoading(); })
+      .saveStaffChanges({ upserts: [payload], deletes: [] });
+  };
+}
+
+
+/* ==================== ACTIVITIES MANAGEMENT ==================== */
+
+let ACTIVITIES_DATA = [];
+let ACTIVITY_EDIT_CODE = '';
+
+function loadActivitiesTable(includeArchived = false) {
+  const table = document.getElementById('activities-table');
+  const stats = document.getElementById('activities-stats');
+  
+  if (table) {
+    table.querySelector('tbody').innerHTML = '<tr><td colspan="8" class="muted" style="text-align:center; padding:16px;">Loading...</td></tr>';
+  }
+  
+  showLoading('Loading activities...');
+  google.script.run
+    .withSuccessHandler(activities => {
+      ACTIVITIES_DATA = activities;
+      renderActivitiesTable(includeArchived);
+      
+      // Update stats
+      const activeThisQuarter = activities.filter(a => a.isActive).length;
+      const inactiveThisQuarter = activities.filter(a => !a.archived && !a.isActive).length;
+      const archived = activities.filter(a => a.archived).length;
+      const currentQ = activities.length > 0 ? activities[0].currentQuarter : 'Q1';
+      
+      if (stats) {
+        let statsText = `${currentQ}: ${activeThisQuarter} active`;
+        if (inactiveThisQuarter > 0) statsText += `, ${inactiveThisQuarter} inactive`;
+        if (archived > 0) statsText += ` | ${archived} archived`;
+        stats.textContent = statsText;
+      }
+      
+      hideLoading();
+    })
+    .withFailureHandler(err => {
+      hideLoading();
+      alert('Error loading activities: ' + (err.message || err));
+    })
+    .getActivitiesForUI(includeArchived);
+}
+
+function renderActivitiesTable(includeArchived = false) {
+  const table = document.getElementById('activities-table');
+  if (!table) return;
+  
+  const searchQuery = document.getElementById('activities-search')?.value?.toLowerCase() || '';
+  const currentQuarterOnly = document.getElementById('show-current-quarter-only')?.checked || false;
+  
+  let activities = ACTIVITIES_DATA;
+  
+  // Filter archived
+  if (!includeArchived) {
+    activities = activities.filter(a => !a.archived);
+  }
+  
+  // Filter by current quarter
+  if (currentQuarterOnly) {
+    activities = activities.filter(a => a.isActive);
+  }
+  
+  // Filter by search
+  if (searchQuery) {
+    activities = activities.filter(a =>
+      (a.project || '').toLowerCase().includes(searchQuery) ||
+      (a.teacher || '').toLowerCase().includes(searchQuery) ||
+      (a.location || '').toLowerCase().includes(searchQuery) ||
+      (a.code || '').toLowerCase().includes(searchQuery)
+    );
+  }
+  
+  const tbody = table.querySelector('tbody');
+  
+  if (activities.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="8" class="muted" style="text-align:center; padding:16px;">No activities found.</td></tr>';
+    return;
+  }
+  
+  tbody.innerHTML = '';
+  
+  activities.forEach(activity => {
+    const row = document.createElement('tr');
+    if (activity.archived) {
+      row.style.opacity = '0.6';
+    }
+    if (activity.overCapacity) {
+      row.style.background = '#fff3cd';
+    }
+    
+    row.innerHTML = `
+      <td>${esc(activity.project)}${activity.archived ? ' <span style="color:#999;">(Archived)</span>' : ''}</td>
+      <td>${esc(activity.teacher)}</td>
+      <td>${esc(activity.location)}</td>
+      <td><code style="background:rgba(0,0,0,0.05); padding:2px 6px; border-radius:4px;">${esc(activity.code)}</code></td>
+      <td style="text-align:right;">${activity.max}</td>
+      <td style="text-align:right;">${activity.projectTotal}${activity.overCapacity ? ' ⚠️' : ''}</td>
+      <td>
+        ${activity.archived 
+          ? '<span style="color:#999;">Archived</span>' 
+          : activity.isActive
+            ? `<span style="color:#4caf50;">Active (${activity.currentQuarter})</span>`
+            : `<span style="color:#ff9800;">Inactive (${activity.currentQuarter})</span>`}
+      </td>
+      <td>
+        <button class="icon-btn" data-action="edit" data-code="${esc(activity.code)}" title="Edit">
+          <svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:currentColor">
+            <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
+          </svg>
+        </button>
+        ${activity.archived 
+          ? `<button class="icon-btn" data-action="restore" data-code="${esc(activity.code)}" title="Restore">
+               <svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:currentColor">
+                 <path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/>
+               </svg>
+             </button>`
+          : `<button class="icon-btn" data-action="archive" data-code="${esc(activity.code)}" title="Archive">
+               <svg viewBox="0 0 24 24" style="width:20px;height:20px;fill:currentColor">
+                 <path d="M20.54 5.23l-1.39-1.68C18.88 3.21 18.47 3 18 3H6c-.47 0-.88.21-1.16.55L3.46 5.23C3.17 5.57 3 6.02 3 6.5V19c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V6.5c0-.48-.17-.93-.46-1.27zM12 17.5L6.5 12H10v-2h4v2h3.5L12 17.5zM5.12 5l.81-1h12l.94 1H5.12z"/>
+               </svg>
+             </button>`}
+      </td>
+    `;
+    
+    tbody.appendChild(row);
+  });
+  
+  // Wire action buttons
+  tbody.querySelectorAll('button[data-action]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const action = btn.getAttribute('data-action');
+      const code = btn.getAttribute('data-code');
+      handleActivityAction(action, code);
+    });
+  });
+}
+
+function handleActivityAction(action, code) {
+  const activity = ACTIVITIES_DATA.find(a => a.code === code);
+  if (!activity) {
+    alert('Activity not found');
+    return;
+  }
+  
+  switch (action) {
+    case 'edit':
+      openActivityDialog('edit', activity);
+      break;
+      
+    case 'archive':
+      if (!confirm(`Archive "${activity.project}"?\n\nIt will be hidden from student dropdowns but can be restored later.`)) return;
+      showLoading('Archiving...');
+      google.script.run
+        .withSuccessHandler(() => {
+          hideLoading();
+          showToast('Activity archived');
+          loadActivitiesTable(document.getElementById('show-archived-activities')?.checked);
+        })
+        .withFailureHandler(err => {
+          hideLoading();
+          alert('Error: ' + (err.message || err));
+        })
+        .archiveActivity(code);
+      break;
+      
+    case 'restore':
+      showLoading('Restoring...');
+      google.script.run
+        .withSuccessHandler(() => {
+          hideLoading();
+          showToast('Activity restored');
+          loadActivitiesTable(document.getElementById('show-archived-activities')?.checked);
+        })
+        .withFailureHandler(err => {
+          hideLoading();
+          alert('Error: ' + (err.message || err));
+        })
+        .restoreActivity(code);
+      break;
+  }
+}
+
+function openActivityDialog(mode, activity = null) {
+  const dlg = document.getElementById('activity-dialog');
+  const title = document.getElementById('activity-dialog-title');
+  const form = document.getElementById('activity-form');
+  
+  // Get form fields
+  const projectField = document.getElementById('activity-project');
+  const teacherField = document.getElementById('activity-teacher');
+  const locationField = document.getElementById('activity-location');
+  const codeField = document.getElementById('activity-code');
+  const maxField = document.getElementById('activity-max');
+  const quarterCheckboxes = document.querySelectorAll('.activity-quarter');
+  
+  if (mode === 'edit' && activity) {
+    title.textContent = 'Edit Activity';
+    projectField.value = activity.project || '';
+    teacherField.value = activity.teacher || '';
+    locationField.value = activity.location || '';
+    codeField.value = activity.code || '';
+    codeField.disabled = true; // Can't change code
+    maxField.value = activity.max || 20;
+    
+    // Set quarters
+    quarterCheckboxes.forEach(cb => {
+      cb.checked = (activity.quarters || []).includes(cb.value);
+    });
+    
+    ACTIVITY_EDIT_CODE = activity.code;
+  } else {
+    title.textContent = 'Add Activity';
+    form.reset();
+    codeField.disabled = false;
+    maxField.value = 20;
+    ACTIVITY_EDIT_CODE = '';
+  }
+  
+  dlg.show();
+}
+
+function wireActivitiesUI() {
+  const addBtn = document.getElementById('add-activity-btn');
+  const searchInput = document.getElementById('activities-search');
+  const showArchivedCheckbox = document.getElementById('show-archived-activities');
+  const showCurrentQuarterCheckbox = document.getElementById('show-current-quarter-only');
+  const dlg = document.getElementById('activity-dialog');
+  const cancelBtn = document.getElementById('activity-cancel-btn');
+  const saveBtn = document.getElementById('activity-save-btn');
+  
+  // Add button
+  if (addBtn && !addBtn._wired) {
+    addBtn._wired = true;
+    addBtn.addEventListener('click', () => openActivityDialog('add'));
+  }
+  
+  // Search
+  if (searchInput && !searchInput._wired) {
+    searchInput._wired = true;
+    searchInput.addEventListener('input', () => {
+      renderActivitiesTable(showArchivedCheckbox?.checked);
+    });
+  }
+  
+  // Current quarter only checkbox
+  if (showCurrentQuarterCheckbox && !showCurrentQuarterCheckbox._wired) {
+    showCurrentQuarterCheckbox._wired = true;
+    showCurrentQuarterCheckbox.addEventListener('change', () => {
+      renderActivitiesTable(showArchivedCheckbox?.checked);
+    });
+  }
+  
+  // Show archived checkbox
+  if (showArchivedCheckbox && !showArchivedCheckbox._wired) {
+    showArchivedCheckbox._wired = true;
+    showArchivedCheckbox.addEventListener('change', () => {
+      loadActivitiesTable(showArchivedCheckbox.checked);
+    });
+  }
+  
+  // Dialog cancel
+  if (cancelBtn && !cancelBtn._wired) {
+    cancelBtn._wired = true;
+    cancelBtn.addEventListener('click', () => dlg.close());
+  }
+  
+  // Dialog save
+  if (saveBtn && !saveBtn._wired) {
+    saveBtn._wired = true;
+    saveBtn.addEventListener('click', () => {
+      const projectField = document.getElementById('activity-project');
+      const teacherField = document.getElementById('activity-teacher');
+      const locationField = document.getElementById('activity-location');
+      const codeField = document.getElementById('activity-code');
+      const maxField = document.getElementById('activity-max');
+      const quarterCheckboxes = document.querySelectorAll('.activity-quarter:checked');
+      
+      const payload = {
+        project: (projectField.value || '').trim(),
+        teacher: (teacherField.value || '').trim(),
+        location: (locationField.value || '').trim(),
+        code: (codeField.value || '').trim(),
+        max: parseInt(maxField.value) || 20,
+        quarters: Array.from(quarterCheckboxes).map(cb => cb.value)
+      };
+      
+      if (!payload.project || !payload.teacher || !payload.location) {
+        alert('Please fill in all required fields (Project Name, Teacher, Location)');
+        return;
+      }
+      
+      if (payload.max < 1) {
+        alert('Max students must be at least 1');
+        return;
+      }
+      
+      // If editing, preserve the original code
+      if (ACTIVITY_EDIT_CODE) {
+        payload.code = ACTIVITY_EDIT_CODE;
+      }
+      
+      showLoading('Saving activity...');
+      google.script.run
+        .withSuccessHandler(() => {
+          dlg.close();
+          hideLoading();
+          showToast('Activity saved');
+          loadActivitiesTable(document.getElementById('show-archived-activities')?.checked);
+        })
+        .withFailureHandler(err => {
+          hideLoading();
+          alert('Error: ' + (err.message || err));
+        })
+        .saveActivity(payload);
+    });
+  }
+}
+
+
+
+    function loadMyAssignmentTable() {
+      const table = document.getElementById('publish-table');
+      const title = document.getElementById('publish-title');
+      title.textContent = 'Your Assignment';
+      table.innerHTML = '<tbody><tr><td class="muted" style="padding:8px;">Loading…</td></tr></tbody>';
+      google.script.run
+        .withSuccessHandler(data => {
+          const headers = data.headers || [];
+          const rows = data.rows || [];
+          if (headers.length === 0) {
+            table.innerHTML = '<tbody><tr><td class="muted" style="padding:8px;">No assignment yet.</td></tr></tbody>';
+            return;
+          }
+          let thead = '<thead><tr>';
+          headers.forEach(h => thead += `<th>${esc(h)}</th>`);
+          thead += '</tr></thead>';
+          let tbody = '<tbody>';
+          if (rows.length === 0) {
+            tbody += `<tr><td class="muted" style="padding:8px;" colspan="${headers.length}">No assignment yet.</td></tr>`;
+          } else {
+            rows.forEach(r => { tbody += '<tr>' + r.map(v => `<td>${esc(v)}</td>`).join('') + '</tr>'; });
+          }
+          tbody += '</tbody>';
+          table.innerHTML = thead + tbody;
+        })
+        .withFailureHandler(err => {
+          alert(err && err.message ? err.message : String(err));
+        })
+        .getMyAssignment();
+    }
+
+    // Load assignments table for Student Choices tab (Admin/Super view)
+    function loadAssignmentsTable(mode) {
+      const table = document.getElementById('publish-table');
+      const title = document.getElementById('publish-title');
+      
+      if (mode === 'student') {
+        // Student view - show their own assignment
+        loadMyAssignmentTable();
+        return;
+      }
+      
+      // Admin/Super view - show all assignments for current quarter
+      title.textContent = mode === 'super' ? 'All Student Assignments' : 'Student Assignments';
+      table.innerHTML = '<tbody><tr><td class="muted" style="padding:8px;">Loading…</td></tr></tbody>';
+      
+      google.script.run
+        .withSuccessHandler(data => {
+          const headers = data.headers || [];
+          const rows = data.rows || [];
+          
+          if (headers.length === 0) {
+            table.innerHTML = '<tbody><tr><td class="muted" style="padding:8px;">No data available.</td></tr></tbody>';
+            return;
+          }
+          
+          let thead = '<thead><tr>';
+          headers.forEach(h => thead += `<th>${esc(h)}</th>`);
+          thead += '</tr></thead>';
+          
+          let tbody = '<tbody>';
+          if (rows.length === 0) {
+            tbody += `<tr><td class="muted" style="padding:8px;" colspan="${headers.length}">No students found for current quarter.</td></tr>`;
+          } else {
+            rows.forEach(r => { 
+              tbody += '<tr>' + r.map(v => `<td>${esc(v)}</td>`).join('') + '</tr>'; 
+            });
+          }
+          tbody += '</tbody>';
+          
+          table.innerHTML = thead + tbody;
+        })
+        .withFailureHandler(err => {
+          alert(err && err.message ? err.message : String(err));
+        })
+        .getAssignmentsPublish(mode);
+    }
+
+    /* ---------- Admin/Super: Attendance (single day) ---------- */
+    let ATT_TEACHERS = [];
+    let ATT_DATE_ISO = '';
+    let ATT_DATE_PRETTY = '';
+    let ATT_DATA = {};
+
+    const saveQueue = [];
+    let saveTimer = null;
+
+    function queueSave(email, present) {
+      // present can be: null (not marked), 0 (absent), 1 (present)
+      saveQueue.push({ email, dateISO: ATT_DATE_ISO, present });
+      const indicator = document.getElementById('save-indicator');
+      if (indicator) indicator.textContent = 'Saving…';
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = setTimeout(flushSaves, 350);
+    }
+
+    function flushSaves() {
+      const batch = saveQueue.splice(0, saveQueue.length);
+      const ind = document.getElementById('save-indicator');
+      if (batch.length === 0) { if (ind) ind.textContent = ''; return; }
+      
+      google.script.run
+        .withSuccessHandler(() => {
+          if (ind) {
+            ind.textContent = 'All changes saved';
+            setTimeout(() => { if (ind && ind.textContent === 'All changes saved') ind.textContent = ''; }, 800);
+          }
+        })
+        .withFailureHandler(err => alert(err && err.message ? err.message : err))
+        .saveAttendanceMarksBatch(batch);
+    }
+
+    function buildTeacherTabs(teachers) {
+      const tabs = document.getElementById('teacher-tabs');
+      const panels = document.getElementById('teacher-panels');
+
+      tabs.innerHTML = '';
+      panels.innerHTML = '';
+
+      teachers.forEach((t, idx) => {
+        const tab = document.createElement('md-primary-tab');
+        tab.textContent = t.name;
+        tab.setAttribute('data-school', t.schoolName);
+        tabs.appendChild(tab);
+
+        const panel = document.createElement('div');
+        panel.className = 'att-panel';
+        panel.id = `panel-${idx}`;
+        panel.style.display = 'none';
+        panel.innerHTML = `
+          <div class="subtitle" id="att-title-${idx}">${esc(t.name)} (${esc(t.schoolName)}) — </div>
+          <div class="att-header-controls">
+            <strong>Mark All:</strong>
+            <label>
+              <input type="radio" name="mark-all-${idx}" value="1">
+              Present
+            </label>
+            <label>
+              <input type="radio" name="mark-all-${idx}" value="0">
+              Absent
+            </label>
+            <label>
+              <input type="radio" name="mark-all-${idx}" value="clear">
+              Clear All
+            </label>
+          </div>
+          <div style="overflow:auto;"><table class="att-table" id="att-table-${idx}"></table></div>
+        `;
+        panels.appendChild(panel);
+      });
+
+      function selectTab(idx) {
+        if (!teachers[idx]) return;
+        tabs.activeTabIndex = idx;
+        Array.from(panels.children).forEach((p, i) => { p.style.display = (i === idx) ? '' : 'none'; });
+        const schoolName = teachers[idx].schoolName;
+        renderAttendanceInto(idx, schoolName);
+      }
+
+      const ready = tabs.updateComplete instanceof Promise ? tabs.updateComplete : Promise.resolve();
+      ready.then(() => {
+        const startIdx = (typeof tabs.activeTabIndex === 'number' && tabs.activeTabIndex >= 0) ? tabs.activeTabIndex : 0;
+        selectTab(startIdx);
+      });
+
+      tabs.addEventListener('change', () => {
+        const idx = Number(tabs.activeTabIndex);
+        if (Number.isFinite(idx) && idx >= 0) selectTab(idx);
+      });
+
+      tabs.addEventListener('click', (e) => {
+        const children = Array.from(tabs.children);
+        const path = e.composedPath ? e.composedPath() : [];
+        const clicked = path.find(el => children.includes(el));
+        if (!clicked) return;
+        const idx = children.indexOf(clicked);
+        if (idx >= 0) selectTab(idx);
+      });
+    }
+
+    function renderAttendanceInto(idx, schoolName) {
+      const payload = ATT_DATA[schoolName];
+      if (!payload) return;
+
+      const t = ATT_TEACHERS[idx] || ATT_TEACHERS.find(x => x.schoolName === schoolName);
+      const titleEl = document.getElementById(`att-title-${idx}`);
+      if (titleEl) titleEl.textContent = `${t ? t.name : schoolName} (${schoolName}) — ${payload.titleLocation || ''}`;
+
+      const table = document.getElementById(`att-table-${idx}`);
+      const students = payload.students;
+      const marks = payload.marks || {};
+
+      let thead = '<thead><tr><th>Student Name</th><th>Project</th><th>Attendance</th></tr></thead>';
+      let tbody = '<tbody>';
+      
+      students.forEach(s => {
+        const full = `${s.first} ${s.last}`.trim();
+        const currentStatus = marks[s.email]; // null, 0, or 1
+        
+        tbody += `<tr>
+          <td>${esc(full)}</td>
+          <td>${esc(s.project)}</td>
+          <td>
+            <div class="att-radio-group">
+              <label>
+                <input type="radio" name="att-${esc(s.email)}" value="1" data-email="${esc(s.email)}" ${currentStatus === 1 ? 'checked' : ''}>
+                Present
+              </label>
+              <label>
+                <input type="radio" name="att-${esc(s.email)}" value="0" data-email="${esc(s.email)}" ${currentStatus === 0 ? 'checked' : ''}>
+                Absent
+              </label>
+            </div>
+          </td>
+        </tr>`;
+      });
+      tbody += '</tbody>';
+
+      table.innerHTML = thead + tbody;
+
+      // Wire individual radio buttons
+      table.querySelectorAll('input[type="radio"]').forEach(radio => {
+        radio.addEventListener('change', () => {
+          const email = radio.getAttribute('data-email');
+          const val = parseInt(radio.value, 10); // 0 or 1
+          
+          if (!payload.marks[email]) payload.marks[email] = null;
+          payload.marks[email] = val;
+          queueSave(email, val === 1); // Convert to boolean for backend
+        });
+      });
+
+      // Wire "Mark All" controls
+      const markAllRadios = document.querySelectorAll(`input[name="mark-all-${idx}"]`);
+      markAllRadios.forEach(radio => {
+        radio.addEventListener('change', () => {
+          const value = radio.value;
+          
+          students.forEach(s => {
+            const studentRadios = table.querySelectorAll(`input[name="att-${CSS.escape(s.email)}"]`);
+            
+            if (value === 'clear') {
+              // Uncheck all
+              studentRadios.forEach(r => r.checked = false);
+              payload.marks[s.email] = null;
+              queueSave(s.email, null);
+            } else {
+              // Set to 0 or 1
+              const targetValue = parseInt(value, 10);
+              studentRadios.forEach(r => {
+                r.checked = (parseInt(r.value, 10) === targetValue);
+              });
+              payload.marks[s.email] = targetValue;
+              queueSave(s.email, targetValue === 1);
+            }
+          });
+          
+          // Reset the "Mark All" radio group
+          setTimeout(() => markAllRadios.forEach(r => r.checked = false), 100);
+        });
+      });
+    }
+
+    function renderAdminUI(bundle) {
+      hideStudentSectionsForStaff();
+      document.getElementById('attendance-shell').hidden = false;
+
+      ATT_TEACHERS = bundle.teachers || [];
+      
+      showLoading('Loading attendance...');
+      
+      google.script.run
+        .withSuccessHandler(data => {
+          ATT_DATE_ISO = data.date || '';
+          ATT_DATE_PRETTY = data.datePretty || '';
+          ATT_DATA = data.perTeacher || {};
+          
+          const dateDisplay = document.getElementById('att-date-display');
+          if (dateDisplay) dateDisplay.textContent = ATT_DATE_PRETTY;
+          
+          buildTeacherTabs(data.teachers || []);
+          hideLoading();
+        })
+        .withFailureHandler(err => {
+          alert(err && err.message ? err.message : String(err));
+          hideLoading();
+        })
+        .getAttendanceAll();
+
+      wireAdminTopMenu(bundle.role || 'Admin');
+    }
+
+    /* ---------- Absences (today) ---------- */
+    function loadAbsencesTable() {
+      const table = document.getElementById('abs-table');
+      if (table) table.innerHTML = '<tbody><tr><td class="muted" style="padding:8px;">Loading…</td></tr></tbody>';
+      showLoading('Loading absences...');
+      google.script.run
+        .withSuccessHandler(data => {
+          const headers = data && data.headers ? data.headers : ['First Name','Last Name','Email','Grade'];
+          const rows = (data && Array.isArray(data.rows)) ? data.rows : [];
+          let thead = '<thead><tr>' + headers.map(h => `<th>${esc(h)}</th>`).join('') + '</tr></thead>';
+          let tbody = '<tbody>';
+          if (rows.length === 0) {
+            tbody += `<tr><td class="muted" style="padding:8px;" colspan="${headers.length}">No absences for today.</td></tr>`;
+          } else {
+            rows.forEach(r => { tbody += '<tr>' + r.map(v => `<td>${esc(v)}</td>`).join('') + '</tr>'; });
+          }
+          tbody += '</tbody>';
+          table.innerHTML = thead + tbody;
+          hideLoading();
+        })
+        .withFailureHandler(err => { alert(err && err.message ? err.message : String(err)); hideLoading(); })
+        .getAbsencesToday();
+
+      const btn = document.getElementById('abs-refresh');
+      if (btn && !btn._wired) {
+        btn._wired = true;
+        btn.addEventListener('click', () => loadAbsencesTable());
+      }
+    }
+
+
+// Holds the full, unfiltered data for the publisher view
+//let PUBLISH_DATA = { headers: [], rows: [] };
+
+  function loadAbsencesTable(dateISO) {
+    const table = document.getElementById('abs-table');
+    if (table) table.innerHTML = '<tbody><tr><td class="muted" style="padding:8px;">Loading…</td></tr></tbody>';
+    
+    showLoading('Loading absences...');
+    
+    google.script.run
+      .withSuccessHandler(data => {
+        const headers = data && data.headers ? data.headers : ['First Name', 'Last Name', 'Email', 'Grade', 'Teacher', 'Project'];
+        const rows = (data && Array.isArray(data.rows)) ? data.rows : [];
+        
+        let thead = '<thead><tr>' + headers.map(h => `<th>${esc(h)}</th>`).join('') + '</tr></thead>';
+        let tbody = '<tbody>';
+        if (rows.length === 0) {
+          tbody += `<tr><td class="muted" style="padding:8px;" colspan="${headers.length}">No absences for this date.</td></tr>`;
+        } else {
+          rows.forEach(r => { tbody += '<tr>' + r.map(v => `<td>${esc(v)}</td>`).join('') + '</tr>'; });
+        }
+        tbody += '</tbody>';
+        table.innerHTML = thead + tbody;
+        hideLoading();
+      })
+      .withFailureHandler(err => { 
+        alert(err && err.message ? err.message : String(err)); 
+        hideLoading(); 
+      })
+      .getAbsencesForDateParam(dateISO || null);
+  }
+
+  function wireAbsences() {
+    const datePicker = document.getElementById('abs-date-picker');
+    const refreshBtn = document.getElementById('abs-refresh');
+    
+    // Set default to today
+    if (datePicker && !datePicker.value) {
+      const today = new Date();
+      datePicker.value = today.toISOString().split('T')[0];
+    }
+    
+    if (refreshBtn && !refreshBtn._wired) {
+      refreshBtn._wired = true;
+      refreshBtn.addEventListener('click', () => {
+        const selectedDate = datePicker ? datePicker.value : null;
+        loadAbsencesTable(selectedDate);
+      });
+    }
+    
+    if (datePicker && !datePicker._wired) {
+      datePicker._wired = true;
+      datePicker.addEventListener('change', () => {
+        loadAbsencesTable(datePicker.value);
+      });
+    }
+    
+    // Load today's absences initially
+    loadAbsencesTable(datePicker ? datePicker.value : null);
+  }
+
+function renderPublishTable(data, filteredRows /* optional */) {
+  const table = document.getElementById('publish-table');
+  const headers = data.headers || [];
+  const rows = Array.isArray(filteredRows) ? filteredRows : (data.rows || []);
+
+  if (headers.length === 0) {
+    table.innerHTML = '<tbody><tr><td class="muted" style="padding:8px;">No data.</td></tr></tbody>';
+    return;
+  }
+
+  let thead = '<thead><tr>';
+  headers.forEach(h => thead += `<th>${esc(h)}</th>`);
+  thead += '</tr></thead>';
+
+  let tbody = '<tbody>';
+  if (rows.length === 0) {
+    tbody += `<tr><td class="muted" style="padding:8px;" colspan="${headers.length}">No rows.</td></tr>`;
+  } else {
+    rows.forEach(r => { tbody += '<tr>' + r.map(v => `<td>${esc(v)}</td>`).join('') + '</tr>'; });
+  }
+  tbody += '</tbody>';
+
+  table.innerHTML = thead + tbody;
+}
+
+function wirePublishSearch(data) {
+  const input = document.getElementById('publish-search');
+  const clearBtn = document.getElementById('publish-clear');
+  if (!input || !clearBtn) return;
+
+  const headersLc = (data.headers || []).map(h => (h||'').toString().trim().toLowerCase());
+  // columns to search: first name, last name, teacher, assigned project
+  const COLS_TO_SEARCH = ['first name','last name','teacher','assigned project']
+    .map(n => headersLc.indexOf(n))
+    .filter(i => i >= 0);
+
+  function applyFilter() {
+    const q = (input.value || '').trim().toLowerCase();
+    if (!q) { renderPublishTable(data); return; }
+    const filtered = (data.rows || []).filter(row => {
+      return COLS_TO_SEARCH.some(i => (row[i] || '').toString().toLowerCase().includes(q));
+    });
+    renderPublishTable(data, filtered);
+  }
+
+  input.oninput = applyFilter;
+  clearBtn.onclick = () => { input.value = ''; applyFilter(); };
+}
+
+/* ---------- Staff View (Read-only) ---------- */
+function renderStaffUI(bundle) {
+  document.getElementById('staff-view-card').hidden = false;
+  
+  const students = bundle.students || [];
+  renderStaffViewTable(students);
+  wireStaffSearch(students);
+  
+  hideLoading();
+}
+
+function renderStaffViewTable(students, filtered) {
+  const table = document.getElementById('staff-table');
+  const rows = Array.isArray(filtered) ? filtered : students;
+  
+  const headers = ['First Name', 'Last Name', 'Grade', 'Project', 'Teacher', 'Location'];
+  let thead = '<thead><tr>' + headers.map(h => `<th>${esc(h)}</th>`).join('') + '</tr></thead>';
+  
+  let tbody = '<tbody>';
+  if (rows.length === 0) {
+    tbody += `<tr><td class="muted" style="padding:8px;" colspan="${headers.length}">No students.</td></tr>`;
+  } else {
+    rows.forEach(s => {
+      tbody += `<tr>
+        <td>${esc(s.firstName)}</td>
+        <td>${esc(s.lastName)}</td>
+        <td>${esc(s.grade)}</td>
+        <td>${esc(s.project)}</td>
+        <td>${esc(s.teacher)}</td>
+        <td>${esc(s.location)}</td>
+      </tr>`;
+    });
+  }
+  tbody += '</tbody>';
+  
+  table.innerHTML = thead + tbody;
+}
+
+  function wireStaffSearch(students) {
+    const input = document.getElementById('staff-search');
+    const clearBtn = document.getElementById('staff-clear');
+    
+    if (!input || !clearBtn) return;
+    
+    function applyFilter() {
+      const q = (input.value || '').trim().toLowerCase();
+      if (!q) { renderStaffViewTable(students); return; }
+      
+      const filtered = students.filter(s => {
+        return [s.firstName, s.lastName, s.project, s.teacher].some(v => 
+          (v || '').toString().toLowerCase().includes(q)
+        );
+      });
+      renderStaffViewTable(students, filtered);
+    }
+    
+    input.oninput = applyFilter;
+    clearBtn.onclick = () => { input.value = ''; applyFilter(); };
+  }
+
+/* ---------- Move Students (Super) ---------- */
+let MOVE_BUNDLE = { students: [], projects: [], histories: {} };
+
+function loadMoveStudents() {
+  const tbl = document.getElementById('move-table');
+  if (tbl) tbl.innerHTML = '<tbody><tr><td class="muted" style="padding:8px;">Loading…</td></tr></tbody>';
+  showLoading('Loading students...');
+  google.script.run
+    .withSuccessHandler(bundle => {
+      MOVE_BUNDLE = bundle || { students: [], projects: [], histories: {} };
+      renderMoveTable();
+      wireMoveSearch();
+      hideLoading();
+    })
+    .withFailureHandler(err => { alert(err && err.message ? err.message : String(err)); hideLoading(); })
+    .getMoveStudentsBundle();
+}
+
+function renderMoveTable(filtered /* optional students array */) {
+  const students = Array.isArray(filtered) ? filtered : (MOVE_BUNDLE.students || []);
+  const table = document.getElementById('move-table');
+  if (!table) return;
+
+  const headers = ['First Name','Last Name','Grade','Current Project','Teacher','New Project','Changes'];
+  let thead = '<thead><tr>' + headers.map(h => `<th>${esc(h)}</th>`).join('') + '</tr></thead>';
+
+  let tbody = '<tbody>';
+  if (students.length === 0) {
+    tbody += `<tr><td class="muted" style="padding:8px;" colspan="${headers.length}">No rows.</td></tr>`;
+  } else {
+    students.forEach(s => {
+      const hist = (MOVE_BUNDLE.histories[s.email] || []);
+      const changesHtml = buildChangesSelect(hist);
+      const newProjectHtml = buildNewProjectSelect(s.project, s.email);
+      tbody += `<tr data-email="${esc(s.email)}">
+        <td>${esc(s.first)}</td>
+        <td>${esc(s.last)}</td>
+        <td>${esc(s.grade)}</td>
+        <td class="cur-project">${esc(s.project)}</td>
+        <td class="cur-teacher">${esc(s.teacher)}</td>
+        <td class="cell-new">${newProjectHtml}</td>
+        <td class="cell-changes">${changesHtml}</td>
+      </tr>`;
+    });
+  }
+  tbody += '</tbody>';
+  table.innerHTML = thead + tbody;
+
+  // Wire the "New Project" selects
+  table.querySelectorAll('select[data-role="new-project"]').forEach(sel => {
+    sel.onchange = () => {
+      const email = sel.getAttribute('data-email') || '';
+      const chosen = sel.value || '';
+      if (!email || !chosen) return;
+      const row = table.querySelector(`tr[data-email="${CSS.escape(email)}"]`);
+      const current = row ? row.querySelector('.cur-project')?.textContent.trim() : '';
+      if (current && current.toLowerCase() === chosen.toLowerCase()) {
+        showToast('No change');
+        return;
+      }
+      sel.disabled = true;
+      google.script.run
+        .withSuccessHandler(res => {
+          sel.disabled = false;
+          if (!res || res.ok !== true) { showToast('Not saved'); return; }
+          // Update our bundle + row UI
+          const idx = (MOVE_BUNDLE.students || []).findIndex(x => x.email === email);
+          if (idx >= 0) MOVE_BUNDLE.students[idx] = Object.assign({}, MOVE_BUNDLE.students[idx], res.student);
+          MOVE_BUNDLE.histories[email] = res.history || [];
+          // Patch row
+          if (row) {
+            row.querySelector('.cur-project').textContent = res.student.project || '';
+            row.querySelector('.cur-teacher').textContent = res.student.teacher || '';
+            // reset the select to the new value
+            sel.value = res.student.project || chosen;
+            // rebuild history dropdown
+            const cellChanges = row.querySelector('.cell-changes');
+            if (cellChanges) cellChanges.innerHTML = buildChangesSelect(MOVE_BUNDLE.histories[email]);
+          }
+          showToast('Student moved');
+        })
+        .withFailureHandler(err => { sel.disabled = false; alert(err && err.message ? err.message : String(err)); })
+        .setStudentNewProject(email, chosen);
+    };
+  });
+}
+
+function buildNewProjectSelect(currentProject, email) {
+  const opts = MOVE_BUNDLE.projects || [];
+  let html = `<select data-role="new-project" data-email="${esc(email)}">`;
+  // Put a placeholder at top to nudge deliberate changes if you prefer:
+  // html += optionHtml('', '— Select —', false);
+  // Default to current project selected (no-op until changed)
+  opts.forEach(p => {
+    const selected = (p.toLowerCase() === (currentProject||'').toLowerCase());
+    html += optionHtml(p, p, selected);
+  });
+  html += '</select>';
+  return html;
+}
+
+function buildChangesSelect(history /* [{date, project}] */) {
+  const items = Array.isArray(history) ? history : [];
+  let html = `<select disabled>`;
+  if (items.length === 0) {
+    html += optionHtml('', '— No changes —', true);
+  } else {
+    items.forEach(it => {
+      html += optionHtml(`${it.date} — ${it.project}`, `${it.date} — ${it.project}`);
+    });
+  }
+  html += '</select>';
+  return html;
+}
+
+function wireMoveSearch() {
+  const input = document.getElementById('move-search');
+  const clearBtn = document.getElementById('move-clear');
+  if (!input || !clearBtn) return;
+
+  function applyFilter() {
+    const q = (input.value || '').trim().toLowerCase();
+    if (!q) { renderMoveTable(); return; }
+    const filtered = (MOVE_BUNDLE.students || []).filter(s => {
+      return [s.first, s.last, s.teacher, s.project].some(v => (v||'').toString().toLowerCase().includes(q));
+    });
+    renderMoveTable(filtered);
+  }
+
+  input.oninput = applyFilter;
+  clearBtn.onclick = () => { input.value = ''; applyFilter(); };
+}
+
+
+    /* ---------- Admin Settings UI ---------- */
+    function loadAdminSettings() {
+      google.script.run
+        .withSuccessHandler(s => {
+          document.getElementById('admin-accepting').checked = !!s.accepting;
+          document.getElementById('admin-quarter').value = Number(s.quarter) || 1;
+        })
+        .withFailureHandler(err => alert(err && err.message ? err.message : err))
+        .getAdminSettings();
+    }
+    function saveAdminSettings() {
+      const accepting = document.getElementById('admin-accepting').checked;
+      const quarter = Number(document.getElementById('admin-quarter').value) || 1;
+      google.script.run
+        .withSuccessHandler(() => showToast('Settings saved'))
+        .withFailureHandler(err => alert(err && err.message ? err.message : err))
+        .setAdminSettings(accepting, quarter);
+    }
+    function runAssignmentsWithConfirm() {
+      if (!confirm('Are you sure you want to sort students into projects now? This will overwrite the Assignments sheet.')) return;
+      google.script.run
+        .withSuccessHandler(() => showToast('Assignment sort completed'))
+        .withFailureHandler(err => alert(err && err.message ? err.message : err))
+        .runAssignmentsNow();
+    }
+
+    /* ---------- Admin top menu ---------- */
+function wireAdminTopMenu(role) {
+  document.getElementById('topbar-admin').classList.remove('hidden');
+  const isSuper = String(role || '').toLowerCase() === 'super';
+
+  // Buttons
+  const btnAtt     = document.getElementById('btn-att');
+  const btnAbs     = document.getElementById('btn-absences');
+  const btnChoices = document.getElementById('btn-choices');
+  const btnMove    = document.getElementById('btn-move');    // super-only
+  const btnActivities = document.getElementById('btn-activities'); // super-only
+  const btnAdmin   = document.getElementById('btn-admin');   // super-only
+  const btnStaff   = document.getElementById('btn-staff');   // super-only
+  const btnDates   = document.getElementById('btn-dates');   // super-only
+  const btnClasses = document.getElementById('btn-classes'); // super-only
+
+  if (isSuper) {
+    document.querySelectorAll('.super-only').forEach(el => el.classList.remove('super-only'));
+  } else {
+    [btnMove, btnActivities, btnAdmin, btnStaff, btnDates, btnClasses].forEach(el => {
+      if (!el) return;
+      el.style.display = 'none';
+      el.setAttribute('aria-hidden', 'true');
+      el.disabled = true;
+    });
+  }
+
+  // Active-state list (include Activities, Staff, Dates, and Classes)
+  const all = [btnAtt, btnAbs, btnChoices, btnMove, btnActivities, btnAdmin, btnStaff, btnDates, btnClasses].filter(Boolean);
+
+  function activate(btn) {
+    all.forEach(b => b && b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+  }
+
+  // Existing handlers...
+  btnAtt.addEventListener('click', () => { activate(btnAtt); showOnlySections(['attendance-shell']); });
+  btnAbs.addEventListener('click', () => { 
+    activate(btnAbs); 
+    showOnlySections(['absences-card']); 
+    wireAbsences(); // Call wire function instead of just load
+  });
+  btnChoices.addEventListener('click', () => { activate(btnChoices); showOnlySections(['publish-card']); loadAssignmentsTable(isSuper ? 'super' : 'admin'); });
+
+  if (isSuper && btnMove) {
+    btnMove.addEventListener('click', () => { activate(btnMove); showOnlySections(['move-card']); loadMoveStudents(); });
+  }
+
+  if (isSuper && btnAdmin) {
+    btnAdmin.addEventListener('click', () => { activate(btnAdmin); showOnlySections(['admin-settings-card']); loadAdminSettings(); wireAdminSettingsUI(); });
+  }
+
+  // NEW: Staff click handler
+  if (isSuper && btnStaff) {
+    btnStaff.addEventListener('click', () => {
+      activate(btnStaff);
+      showOnlySections(['staff-card']);
+      wireStaffUI();
+      loadStaffList();
+    });
+  }
+
+  // NEW: Dates click handler
+  if (isSuper && btnDates) {
+    btnDates.addEventListener('click', () => {
+      activate(btnDates);
+      showOnlySections(['dates-card']);
+      loadDatesTable();
+      wireDatesUI();
+    });
+  }
+
+  // NEW: Classes click handler
+  if (isSuper && btnClasses) {
+    btnClasses.addEventListener('click', () => {
+      activate(btnClasses);
+      showOnlySections(['classes-card']);
+      wireClassesUI();
+      loadSelectedClasses(); // Load existing classes immediately
+    });
+  }
+
+  // NEW: Activities click handler
+  if (isSuper && btnActivities) {
+    btnActivities.addEventListener('click', () => {
+      activate(btnActivities);
+      showOnlySections(['activities-card']);
+      wireActivitiesUI();
+      loadActivitiesTable(false); // Load active activities immediately
+    });
+  }
+
+  // Default
+  btnAtt.click();
+}
+
+
+function ensureOverlay() {
+  let overlay = document.getElementById('loading-overlay');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'loading-overlay';
+    overlay.className = 'loading-overlay';
+    overlay.innerHTML = `
+      <div class="spinner" style="margin:0 auto 10px;"></div>
+      <div id="loading-text" class="loading-text" style="font-size:1.2em; font-weight:bold;">Loading...</div>
+      <div id="loading-quote" style="margin-top:8px; font-style:italic; color:#888;">Loading…</div>
+      <div style="margin-top:12px;">
+        <img id="loading-img" alt="Loading" style="max-width:120px; opacity:0.85;">
+      </div>`;
+    document.body.appendChild(overlay);
+  }
+  return overlay;
+}
+
+function showLoading(message) {
+  const overlay = ensureOverlay();
+  const text = overlay.querySelector('.loading-text') || overlay.querySelector('#loading-text');
+  if (text && message) text.textContent = message;
+
+  // pick a new theme each time we show the overlay
+  applyRandomLoadingTheme();
+
+  overlay.classList.remove('hidden');
+  overlay.style.removeProperty('display');
+  overlay.setAttribute('aria-hidden', 'false');
+}
+
+
+function hideLoading() {
+  const overlay = document.getElementById('loading-overlay');
+  if (!overlay) return;
+  // hide immediately
+  overlay.classList.add('hidden');
+  overlay.style.display = 'none';
+  overlay.setAttribute('aria-hidden', 'true');
+  // then remove from DOM after the CSS transition window so it can’t get “stuck”
+  requestAnimationFrame(() => setTimeout(() => {
+    if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
+  }, 250));
+}
+
+
+
+function wireAdminSettingsUI() {
+  const accepting = document.getElementById('admin-accepting');
+  const quarter   = document.getElementById('admin-quarter');
+  const run       = document.getElementById('admin-run-assignments');
+
+  const debounce = (fn, ms = 300) => {
+    let t;
+    return (...args) => {
+      clearTimeout(t);
+      t = setTimeout(() => fn(...args), ms);
+    };
+  };
+
+  // Accepting choices -> save immediately
+  if (accepting && !accepting._wired) {
+    accepting._wired = true;
+    accepting.addEventListener('change', () => {
+      const acceptingVal = accepting.checked;
+      const qVal = Number(document.getElementById('admin-quarter').value) || 1;
+      showLoading('Saving settings...');
+      google.script.run
+        .withSuccessHandler(() => { hideLoading(); showToast('Settings saved'); })
+        .withFailureHandler(err => { hideLoading(); alert(err && err.message ? err.message : err); })
+        .setAdminSettings(acceptingVal, qVal);
+    });
+  }
+
+  // Quarter -> debounced save
+  const saveQuarter = () => {
+    let val = parseInt(quarter.value, 10);
+    if (!Number.isFinite(val) || val < 1) val = 1;
+    if (val > 4) val = 4;
+    quarter.value = String(val);
+    const acceptingVal = !!(document.getElementById('admin-accepting')?.checked);
+    showLoading('Saving settings...');
+    google.script.run
+      .withSuccessHandler(() => { hideLoading(); showToast('Settings saved'); })
+      .withFailureHandler(err => { hideLoading(); alert(err && err.message ? err.message : err); })
+      .setAdminSettings(acceptingVal, val);
+  };
+
+  if (quarter && !quarter._wired) {
+    quarter._wired = true;
+    quarter.addEventListener('input', debounce(saveQuarter, 400));
+    quarter.addEventListener('change', saveQuarter);
+    quarter.addEventListener('blur', saveQuarter);
+  }
+
+  // Run assignments button
+  if (run && !run._wired) {
+    run._wired = true;
+    run.addEventListener('click', runAssignmentsWithConfirm);
+  }
+}
+
+/* ---------- Admin render ---------- */
+function renderAdminUI(bundle) {
+  hideStudentSectionsForStaff();
+  document.getElementById('attendance-shell').hidden = false;
+
+  // (overlay is already visible by default)
+
+  ATT_TEACHERS = bundle.teachers || [];
+  google.script.run
+    .withSuccessHandler(data => {
+      ATT_DATES_ISO = data.dateHeadersISO || [];
+      ATT_DATES_PRETTY = data.dateHeadersPretty || [];
+      ATT_DATA = data.perTeacher || {};
+      buildTeacherTabs(data.teachers || []);
+
+      hideLoading(); // now the UI has something real to show
+    })
+    .withFailureHandler(err => {
+      alert(err && err.message ? err.message : String(err));
+      hideLoading();
+    })
+    .getAttendanceAll();
+
+  wireAdminTopMenu(bundle.role || 'Admin');
+}
+
+  /* ---------- Dates Management ---------- */
+  function loadDatesTable() {
+    showLoading('Loading dates...');
+    google.script.run
+      .withSuccessHandler(data => {
+        renderDatesTable(data.headers, data.rows);
+        hideLoading();
+      })
+      .withFailureHandler(err => {
+        alert(err && err.message ? err.message : String(err));
+        hideLoading();
+      })
+      .getDatesForTable();
+  }
+
+  function renderDatesTable(headers, rows) {
+    const table = document.getElementById('dates-table');
+    const tbody = table.querySelector('tbody');
+    
+    tbody.innerHTML = '';
+    
+    if (rows.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" class="muted" style="text-align:center; padding:16px;">No dates defined yet.</td></tr>';
+      return;
+    }
+    
+    rows.forEach(row => {
+      const [date, quarter, grades, period, day] = row;
+      const tr = document.createElement('tr');
+      
+      tr.innerHTML = `
+        <td>${esc(date)}</td>
+        <td>${esc(quarter)}</td>
+        <td>${esc(grades)}</td>
+        <td>${esc(period)}</td>
+        <td>${esc(day || '')}</td>
+        <td>
+          <md-text-button data-date="${esc(date)}">
+            <svg slot="icon" viewBox="0 0 24 24" style="width:18px;height:18px;fill:currentColor">
+              <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
+            </svg>
+            Edit
+          </md-text-button>
+          <md-text-button data-date="${esc(date)}" class="delete-date-btn">
+            <svg slot="icon" viewBox="0 0 24 24" style="width:18px;height:18px;fill:currentColor">
+              <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
+            </svg>
+            Delete
+          </md-text-button>
+        </td>
+      `;
+      
+      tbody.appendChild(tr);
+    });
+    
+    // Wire edit buttons
+    tbody.querySelectorAll('md-text-button[data-date]:not(.delete-date-btn)').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const date = btn.getAttribute('data-date');
+        const tr = btn.closest('tr');
+        const cells = tr.querySelectorAll('td');
+        
+        openDateDialog({
+          date: cells[0].textContent,
+          quarter: cells[1].textContent,
+          grades: cells[2].textContent,
+          period: cells[3].textContent,
+          day: cells[4].textContent
+        });
+      });
+    });
+    
+    // Wire delete buttons
+    tbody.querySelectorAll('.delete-date-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const date = btn.getAttribute('data-date');
+        if (confirm(`Delete date ${date}?`)) {
+          deleteDate(date);
+        }
+      });
+    });
+  }
+
+  function wireDatesUI() {
+    const addBtn = document.getElementById('dates-add');
+    const deleteAllBtn = document.getElementById('dates-delete-all');
+    const uploadBtn = document.getElementById('dates-upload-btn');
+    const csvInput = document.getElementById('dates-csv-input');
+    
+    // Add button
+    if (addBtn && !addBtn._wired) {
+      addBtn._wired = true;
+      addBtn.addEventListener('click', () => openDateDialog());
+    }
+    
+    // Delete all button
+    if (deleteAllBtn && !deleteAllBtn._wired) {
+      deleteAllBtn._wired = true;
+      deleteAllBtn.addEventListener('click', () => {
+        if (confirm('⚠️ DELETE ALL DATES?\n\nThis will remove all date records. Are you sure?')) {
+          showLoading('Deleting all dates...');
+          google.script.run
+            .withSuccessHandler(result => {
+              showToast(`Deleted ${result.count} dates`);
+              loadDatesTable();
+              hideLoading();
+            })
+            .withFailureHandler(err => {
+              alert(err && err.message ? err.message : String(err));
+              hideLoading();
+            })
+            .deleteAllDates();
+        }
+      });
+    }
+    
+    // CSV upload
+    if (uploadBtn && csvInput && !uploadBtn._wired) {
+      uploadBtn._wired = true;
+      uploadBtn.addEventListener('click', () => csvInput.click());
+      
+      csvInput.addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        
+        const reader = new FileReader();
+        reader.onload = (evt) => {
+          const csvContent = evt.target.result;
+          
+          if (confirm('⚠️ OVERWRITE ALL DATES?\n\nThis will DELETE all existing dates and replace with CSV data. Continue?')) {
+            showLoading('Uploading CSV...');
+            google.script.run
+              .withSuccessHandler(result => {
+                let msg = `Imported ${result.imported}/${result.total} dates`;
+                if (result.errors && result.errors.length > 0) {
+                  msg += `\n\nErrors:\n${result.errors.slice(0, 5).join('\n')}`;
+                  if (result.errors.length > 5) {
+                    msg += `\n... and ${result.errors.length - 5} more`;
+                  }
+                }
+                alert(msg);
+                loadDatesTable();
+                hideLoading();
+              })
+              .withFailureHandler(err => {
+                alert(err && err.message ? err.message : String(err));
+                hideLoading();
+              })
+              .uploadDatesCsv(csvContent);
+          }
+          
+          // Reset input
+          csvInput.value = '';
+        };
+        reader.readAsText(file);
+      });
+    }
+    
+    // Wire dialog
+    wireDateDialog();
+  }
+
+  function openDateDialog(dateData) {
+    const dialog = document.getElementById('date-dialog');
+    const title = document.getElementById('date-dialog-title');
+    const form = document.getElementById('date-form');
+    
+    // Set title
+    title.textContent = dateData ? 'Edit Date' : 'Add Date';
+    
+    // Populate form
+    if (dateData) {
+      document.getElementById('fd-date').value = dateData.date || '';
+      document.getElementById('fd-quarter').value = dateData.quarter || 'Q1';
+      document.getElementById('fd-grades').value = dateData.grades || '';
+      document.getElementById('fd-period').value = dateData.period || '1';
+      document.getElementById('fd-day').value = dateData.day || '';
+      
+      // Make date field read-only when editing (can't change document ID)
+      document.getElementById('fd-date').disabled = true;
+    } else {
+      form.reset();
+      document.getElementById('fd-date').disabled = false;
+      document.getElementById('fd-period').value = '1';
+      document.getElementById('fd-day').value = '';
+    }
+    
+    dialog.show();
+  }
+
+  function wireDateDialog() {
+    const dialog = document.getElementById('date-dialog');
+    const form = document.getElementById('date-form');
+    const cancelBtn = document.getElementById('date-cancel');
+    const saveBtn = document.getElementById('date-save');
+    
+    if (cancelBtn && !cancelBtn._wired) {
+      cancelBtn._wired = true;
+      cancelBtn.addEventListener('click', () => dialog.close());
+    }
+    
+    if (saveBtn && !saveBtn._wired) {
+      saveBtn._wired = true;
+      saveBtn.addEventListener('click', () => {
+        const dateData = {
+          date: document.getElementById('fd-date').value.trim(),
+          quarter: document.getElementById('fd-quarter').value,
+          grades: document.getElementById('fd-grades').value.trim(),
+          period: document.getElementById('fd-period').value,
+          day: document.getElementById('fd-day').value.trim()
+        };
+        
+        // Validate
+        if (!dateData.date) {
+          alert('Date is required');
+          return;
+        }
+        
+        if (!dateData.grades) {
+          alert('Grades are required');
+          return;
+        }
+        
+        // Save
+        showLoading('Saving date...');
+        google.script.run
+          .withSuccessHandler(() => {
+            showToast('Date saved');
+            dialog.close();
+            loadDatesTable();
+            hideLoading();
+          })
+          .withFailureHandler(err => {
+            alert(err && err.message ? err.message : String(err));
+            hideLoading();
+          })
+          .saveDate(dateData);
+      });
+    }
+  }
+
+  function deleteDate(dateISO) {
+    showLoading('Deleting date...');
+    google.script.run
+      .withSuccessHandler(() => {
+        showToast('Date deleted');
+        loadDatesTable();
+        hideLoading();
+      })
+      .withFailureHandler(err => {
+        alert(err && err.message ? err.message : String(err));
+        hideLoading();
+      })
+      .deleteDate(dateISO);
+  }
+
+  /* ---------- Classes Management ---------- */
+  let CLASSES_DATA = []; // Store fetched classes
+  let SELECTED_CLASSES = {}; // Store selections with assignments
+
+  function wireClassesUI() {
+    const fetchBtn = document.getElementById('classes-fetch');
+    const saveBtn = document.getElementById('classes-save');
+    const clearBtn = document.getElementById('classes-clear');
+    const searchInput = document.getElementById('classes-search');
+    const clearSearchBtn = document.getElementById('classes-clear-search');
+    
+    // Fetch classes button
+    if (fetchBtn && !fetchBtn._wired) {
+      fetchBtn._wired = true;
+      fetchBtn.addEventListener('click', () => {
+        showLoading('Fetching classes from ManageBac...');
+        google.script.run
+          .withSuccessHandler(data => {
+            CLASSES_DATA = data.rows;
+            renderClassesTable(data.headers, data.rows);
+            hideLoading();
+            showToast('Classes loaded');
+          })
+          .withFailureHandler(err => {
+            alert(err && err.message ? err.message : String(err));
+            hideLoading();
+          })
+          .fetchManageBacClasses();
+      });
+    }
+    
+    // Search input
+    if (searchInput && !searchInput._wired) {
+      searchInput._wired = true;
+      searchInput.addEventListener('input', () => {
+        applyClassesFilter();
+      });
+    }
+    
+    // Clear search button
+    if (clearSearchBtn && !clearSearchBtn._wired) {
+      clearSearchBtn._wired = true;
+      clearSearchBtn.addEventListener('click', () => {
+        searchInput.value = '';
+        applyClassesFilter();
+      });
+    }
+    
+    // Save button
+    if (saveBtn && !saveBtn._wired) {
+      saveBtn._wired = true;
+      saveBtn.addEventListener('click', () => {
+        const selected = Object.values(SELECTED_CLASSES);
+        
+        if (selected.length === 0) {
+          alert('Please select at least one class');
+          return;
+        }
+        
+        // Validate all have grades and quarters assigned
+        const invalid = selected.filter(c => !c.grades || c.grades.length === 0 || !c.quarters || c.quarters.length === 0);
+        if (invalid.length > 0) {
+          alert(`Please assign grades and quarters to all selected classes:\n${invalid.map(c => c.name).join('\n')}`);
+          return;
+        }
+        
+        showLoading('Saving classes...');
+        google.script.run
+          .withSuccessHandler(result => {
+            showToast(`Saved ${result.saved} classes`);
+            hideLoading();
+            loadSelectedClasses();
+          })
+          .withFailureHandler(err => {
+            alert(err && err.message ? err.message : String(err));
+            hideLoading();
+          })
+          .saveSelectedClasses(selected);
+      });
+    }
+    
+    // Clear button
+    if (clearBtn && !clearBtn._wired) {
+      clearBtn._wired = true;
+      clearBtn.addEventListener('click', () => {
+        SELECTED_CLASSES = {};
+        renderSelectedClasses();
+        // Uncheck all boxes
+        document.querySelectorAll('#classes-table input[type="checkbox"]').forEach(cb => cb.checked = false);
+      });
+    }
+  }
+
+  function applyClassesFilter() {
+    const searchInput = document.getElementById('classes-search');
+    const query = (searchInput.value || '').trim().toLowerCase();
+    
+    if (!query) {
+      // Show all
+      renderClassesTable(['ID', 'Name', 'Grade String', 'Grade', 'Program'], CLASSES_DATA);
+      return;
+    }
+    
+    // Filter classes
+    const filtered = CLASSES_DATA.filter(row => {
+      const [id, name, gradeStr, gradeNum, program] = row;
+      return [id, name, gradeStr, gradeNum, program].some(val => 
+        String(val).toLowerCase().includes(query)
+      );
+    });
+    
+    renderClassesTable(['ID', 'Name', 'Grade String', 'Grade', 'Program'], filtered);
+  }
+
+  function renderClassesTable(headers, rows) {
+    const table = document.getElementById('classes-table');
+    const tbody = table.querySelector('tbody');
+    
+    tbody.innerHTML = '';
+    
+    if (rows.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="5" class="muted" style="text-align:center; padding:16px;">No classes found</td></tr>';
+      return;
+    }
+    
+    rows.forEach(row => {
+      const [id, name, gradeStr, gradeNum, program] = row;
+      const tr = document.createElement('tr');
+      
+      const isSelected = !!SELECTED_CLASSES[id];
+      
+      tr.innerHTML = `
+        <td><input type="checkbox" data-class-id="${id}" ${isSelected ? 'checked' : ''}></td>
+        <td>${esc(id)}</td>
+        <td>${esc(name)}</td>
+        <td>${esc(gradeNum || gradeStr)}</td>
+        <td>${esc(program)}</td>
+      `;
+      
+      tbody.appendChild(tr);
+      
+      // Wire checkbox
+      const checkbox = tr.querySelector('input[type="checkbox"]');
+      checkbox.addEventListener('change', () => {
+        if (checkbox.checked) {
+          // Add to selected
+          SELECTED_CLASSES[id] = {
+            managebacId: parseInt(id),
+            name: name,
+            grades: gradeNum ? [parseInt(gradeNum)] : [],
+            quarters: [],
+            program: program
+          };
+        } else {
+          // Remove from selected
+          delete SELECTED_CLASSES[id];
+        }
+        renderSelectedClasses();
+      });
+    });
+  }
+
+  function renderSelectedClasses() {
+    const section = document.getElementById('classes-selected-section');
+    const list = document.getElementById('classes-selected-list');
+    const selected = Object.values(SELECTED_CLASSES);
+    
+    if (selected.length === 0) {
+      section.style.display = 'none';
+      return;
+    }
+    
+    section.style.display = 'block';
+    list.innerHTML = '';
+    
+    selected.forEach(cls => {
+      const div = document.createElement('div');
+      div.style.padding = '12px';
+      div.style.border = '1px solid rgba(0,0,0,0.1)';
+      div.style.borderRadius = '8px';
+      div.style.background = 'rgba(0,0,0,0.02)';
+      div.style.position = 'relative';
+      
+      div.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:start; margin-bottom:8px;">
+          <div style="font-weight:500;">${esc(cls.name)}</div>
+          <md-text-button class="delete-class-btn" data-class-id="${cls.managebacId}" style="margin:-8px -8px 0 0;">
+            <svg slot="icon" viewBox="0 0 24 24" style="width:18px;height:18px;fill:currentColor">
+              <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/>
+            </svg>
+            Remove
+          </md-text-button>
+        </div>
+        <div style="display:grid; gap:8px; grid-template-columns: 1fr 1fr;">
+          <label style="font-size:0.9rem;">
+            Grades (comma-separated):
+            <input type="text" placeholder="6,7,10" value="${(cls.grades || []).join(',')}" 
+                   data-class-id="${cls.managebacId}" data-field="grades"
+                   style="width:100%; padding:4px 8px; margin-top:4px; border:1px solid rgba(0,0,0,0.2); border-radius:4px;">
+          </label>
+          <label style="font-size:0.9rem;">
+            Quarters (comma-separated):
+            <input type="text" placeholder="Q1,Q3" value="${(cls.quarters || []).join(',')}" 
+                   data-class-id="${cls.managebacId}" data-field="quarters"
+                   style="width:100%; padding:4px 8px; margin-top:4px; border:1px solid rgba(0,0,0,0.2); border-radius:4px;">
+          </label>
+        </div>
+      `;
+      
+      list.appendChild(div);
+      
+      // Wire delete button
+      const deleteBtn = div.querySelector('.delete-class-btn');
+      deleteBtn.addEventListener('click', () => {
+        const classId = parseInt(deleteBtn.getAttribute('data-class-id'));
+        if (confirm(`Remove ${cls.name} from selection?`)) {
+          delete SELECTED_CLASSES[classId];
+          renderSelectedClasses();
+          // Uncheck in table
+          const checkbox = document.querySelector(`#classes-table input[data-class-id="${classId}"]`);
+          if (checkbox) checkbox.checked = false;
+        }
+      });
+      
+      // Wire inputs
+      div.querySelectorAll('input[type="text"]').forEach(input => {
+        input.addEventListener('input', () => {
+          const classId = parseInt(input.getAttribute('data-class-id'));
+          const field = input.getAttribute('data-field');
+          const value = input.value.trim();
+          
+          if (field === 'grades') {
+            const grades = value.split(',').map(g => parseInt(g.trim())).filter(g => !isNaN(g) && g >= 6 && g <= 10);
+            SELECTED_CLASSES[classId].grades = grades;
+          } else if (field === 'quarters') {
+            const quarters = value.split(',').map(q => q.trim().toUpperCase()).filter(q => q.match(/^Q[1-4]$/));
+            SELECTED_CLASSES[classId].quarters = quarters;
+          }
+        });
+      });
+    });
+  }
+
+  function loadSelectedClasses() {
+    google.script.run
+      .withSuccessHandler(data => {
+        // Rebuild SELECTED_CLASSES from saved data
+        SELECTED_CLASSES = {};
+        data.classes.forEach(c => {
+          SELECTED_CLASSES[c.managebacId] = c;
+        });
+        renderSelectedClasses();
+        
+        // Check boxes in table for selected classes
+        data.classes.forEach(c => {
+          const checkbox = document.querySelector(`#classes-table input[data-class-id="${c.managebacId}"]`);
+          if (checkbox) checkbox.checked = true;
+        });
+      })
+      .withFailureHandler(err => {
+        console.error('Error loading classes:', err);
+      })
+      .getSelectedClasses();
+  }
+
+  /* ---------- BOOT ---------- */
+  (function boot() {
+    google.script.run
+      .withSuccessHandler(b => {
+        const rl = (b.role || '').toLowerCase();
+        if (rl === 'admin' || rl === 'super') {
+          renderAdminUI(b);
+        } else if (rl === 'staff') {
+          renderStaffUI(b);
+        } else {
+          renderStudentUI(b);
+        }
+      })
+      .withFailureHandler(err => {
+        const msg = (err && err.message) ? err.message : String(err);
+        const inst = document.getElementById('instructions');
+        if (inst) inst.textContent = `Error: ${msg}`;
+        hideLoading();
+      })
+      .getBootstrap();
+  })();
+
+ /* ---------- Fun loading themes (quotes + images) ---------- */
+function getLoadingThemes() {
+  const el = document.getElementById('loading-themes');
+  if (!el) return [];
+  try { return JSON.parse(el.textContent); } catch { return []; }
+}
+
+function applyRandomLoadingTheme() {
+  const themes = getLoadingThemes();
+  if (!themes.length) return;
+  const theme = themes[Math.floor(Math.random() * themes.length)];
+  const quoteEl = document.getElementById('loading-quote');
+  const imgEl   = document.getElementById('loading-img');
+
+  if (quoteEl) {
+    const by = theme.by ? ' — ' + theme.by : '';
+    quoteEl.textContent = (theme.quote || '') + by;
+  }
+  if (imgEl) {
+    imgEl.src = theme.src || '';
+    imgEl.alt = theme.alt || 'Loading';
+    imgEl.style.display = theme.src ? '' : 'none';
+  }
+}
+</script>
+<script type="application/json" id="loading-themes">
+[
+  {
+    "quote": "Patience you must have, my young Padawan.",
+    "by": "Yoda",
+    "alt": "Yoda",
+    "src": "https://upload.wikimedia.org/wikipedia/en/9/9b/Yoda_Empire_Strikes_Back.png"
+  },
+  {
+    "quote": "Nature does not hurry, yet everything is accomplished.",
+    "by": "Lao Tzu",
+    "alt": "Calm hill & sun",
+    "src": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%238BC34A'/%3E%3Cstop offset='1' stop-color='%23388E3C'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='12' y='24' width='104' height='80' rx='16' fill='url(%23g)'/%3E%3Ccircle cx='48' cy='68' r='18' fill='%23fff' opacity='.9'/%3E%3Crect x='70' y='46' width='28' height='44' rx='6' fill='%23fff' opacity='.9'/%3E%3C/svg%3E"
+  },
+  {
+    "quote": "He that can have patience can have what he will.",
+    "by": "Benjamin Franklin",
+    "alt": "Hourglass",
+    "src": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='20' fill='%23FFE082'/%3E%3Cg transform='translate(32,16)' fill='%236D4C41'%3E%3Crect x='12' y='0' width='40' height='8' rx='4'/%3E%3Cpath d='M0 8h64c0 16-16 24-32 24S0 24 0 8z'/%3E%3Crect x='12' y='76' width='40' height='8' rx='4'/%3E%3Cpath d='M0 76h64c0-16-16-24-32-24S0 60 0 76z'/%3E%3C/g%3E%3C/svg%3E"
+  },
+  {
+    "quote": "Rivers know this: there is no hurry. We shall get there some day.",
+    "by": "A. A. Milne",
+    "alt": "Meandering river",
+    "src": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' fill='%23BBDEFB'/%3E%3Cpath d='M0,96 C24,80 40,88 64,80 C88,72 104,64 128,72 L128,128 L0,128 Z' fill='%2364B5F6'/%3E%3Cpath d='M0,72 C24,64 40,72 64,64 C88,56 104,48 128,56' fill='none' stroke='%231E88E5' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E"
+  },
+  {
+    "quote": "Patience is not passive; on the contrary, it is concentrated strength.",
+    "by": "Bruce Lee",
+    "alt": "Zen circle",
+    "src": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' fill='%23E0F2F1'/%3E%3Ccircle cx='64' cy='64' r='40' fill='none' stroke='%2326A69A' stroke-width='8' stroke-dasharray='14 10'/%3E%3Ccircle cx='64' cy='64' r='8' fill='%2326A69A'/%3E%3C/svg%3E"
+  },
+  {
+    "quote": "Adopt the pace of nature: her secret is patience.",
+    "by": "Ralph Waldo Emerson",
+    "alt": "Sun over path",
+    "src": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' fill='%23FFF8E1'/%3E%3Cpath d='M24 96c18-42 62-42 80 0' fill='none' stroke='%238D6E63' stroke-width='6' stroke-linecap='round'/%3E%3Ccircle cx='64' cy='44' r='16' fill='%23FFB74D'/%3E%3C/svg%3E"
+  },
+  {
+    "quote": "One moment of patience may ward off great disaster.",
+    "by": "Chinese Proverb",
+    "alt": "Clock motif",
+    "src": "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' fill='%23E3F2FD'/%3E%3Crect x='28' y='28' width='72' height='72' rx='12' fill='none' stroke='%2390CAF9' stroke-width='8'/%3E%3Cpath d='M64 36v20M64 92a16 16 0 1 0 0-32a16 16 0 0 0 0 32z' stroke='%2342A5F5' stroke-width='6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"
+  }
+]
+</script>
+
+</body>
+</html>
